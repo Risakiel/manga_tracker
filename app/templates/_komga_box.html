@@ -4,7 +4,7 @@
    its MangaUpdates link. #}
 {% set mu_status = manga.komga_mangaupdates_status %}
 {% set method_labels = {"id": "ID Komga mémorisé", "manuel": "ID saisi à la main", "mangaupdates": "lien MangaUpdates commun", "dossier": "nom de dossier", "titre": "titre approchant"} %}
-<article class="komga-box">
+<article id="komga" class="komga-box detail-block">
     <div class="stat-tile-label">Komga</div>
 
     {% if manga.komga_sync_error %}

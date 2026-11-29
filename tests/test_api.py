@@ -287,7 +287,7 @@ def test_pinning_a_komga_series_from_the_detail_page(client, monkeypatch):
     ]
 
     page = client.get(f"/manga/{manga_id}")
-    assert 'id="tab-komga"' in page.text
+    assert 'id="komga"' in page.text
     assert "0RHPX6TK8B7H9" in page.text
     assert "http://komga.local/series/0RHPX6TK8B7H9" in page.text
     assert "/data/Manga/A Fantasy Lazy Life" in page.text
