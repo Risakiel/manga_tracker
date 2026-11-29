@@ -16,7 +16,19 @@ from sqlmodel import Session, select
 
 from app.config import settings
 from app.database import get_session
-from app.models import Category, ChapterSource, Manga, ReadingUnit, ScheduledJob, Status, SyncLog, SyncSource, SyncStatus
+from app.models import (
+    Category,
+    ChapterSource,
+    Manga,
+    ReadingUnit,
+    ScheduledJob,
+    Status,
+    SuwayomiExtension,
+    SuwayomiSource,
+    SyncLog,
+    SyncSource,
+    SyncStatus,
+)
 from app.services import jobs, scheduler
 from app.services import anilist_client, komga_client, library_client, mangadex_client, mangaupdates_client
 from app.services.excel_importer import import_excel
@@ -481,6 +493,38 @@ def suwayomi_page(request: Request, session: Session = Depends(get_session)):
             "flash": request.query_params.get("flash"),
         },
     )
+
+
+@router.get("/suwayomi/extensions", response_class=HTMLResponse)
+def suwayomi_extensions_page(request: Request, session: Session = Depends(get_session)):
+    extensions = session.exec(
+        select(SuwayomiExtension).order_by(SuwayomiExtension.is_active.desc(), func.lower(SuwayomiExtension.name))
+    ).all()
+    sources_by_pkg: dict[str, list[SuwayomiSource]] = {}
+    for src in session.exec(select(SuwayomiSource).order_by(SuwayomiSource.is_active.desc(), SuwayomiSource.name)).all():
+        sources_by_pkg.setdefault(src.extension_pkg_name, []).append(src)
+    job = jobs.get("suwayomi_extensions_sync")
+    return templates.TemplateResponse(
+        request,
+        "suwayomi_extensions.html",
+        {
+            "extensions": extensions,
+            "sources_by_pkg": sources_by_pkg,
+            "active_count": sum(1 for e in extensions if e.is_active),
+            "inactive_count": sum(1 for e in extensions if not e.is_active),
+            "job": job,
+            "record": session.get(ScheduledJob, job.id),
+            "next_run": scheduler.next_run_time(job.id),
+            "flash": request.query_params.get("flash"),
+        },
+    )
+
+
+@router.post("/suwayomi/extensions/sync")
+def suwayomi_extensions_sync():
+    if not jobs.start_in_background("suwayomi_extensions_sync"):
+        return RedirectResponse("/suwayomi/extensions?flash=Une+mise+à+jour+des+extensions+est+déjà+en+cours...", status_code=303)
+    return RedirectResponse("/suwayomi/extensions?flash=Mise+à+jour+des+extensions+lancée+en+arrière-plan...", status_code=303)
 
 
 @router.post("/komga/sync")

@@ -21,6 +21,7 @@ from app.config import settings
 from app.database import session_scope
 from app.models import ScheduledJob, SyncLog, SyncSource, SyncStatus
 from app.services import library_client
+from app.services.suwayomi_extensions import sync_suwayomi_extensions
 from app.services.sync_service import (
     sync_all_manga_sources,
     link_new_komga_series,
@@ -103,6 +104,23 @@ _register(
         is_available=lambda: bool(settings.suwayomi_url),
         unavailable_reason="SUWAYOMI_URL non configuré",
         page_url="/suwayomi",
+    )
+)
+_register(
+    JobDef(
+        id="suwayomi_extensions_sync",
+        label="🧩 Extensions Suwayomi",
+        description="Met à jour la liste des extensions et sources installées dans Suwayomi (celles qui disparaissent sont désactivées, jamais supprimées).",
+        run=lambda session, progress: sync_suwayomi_extensions(session, progress_callback=progress),
+        default_interval_minutes=lambda: _hours(settings.suwayomi_extensions_sync_interval_hours),
+        result_keys=("active", "added", "reactivated", "deactivated"),
+        summary=lambda r: (
+            f"{r.get('active', 0)} active(s), {r.get('added', 0)} nouvelle(s), "
+            f"{r.get('reactivated', 0)} réactivée(s), {r.get('deactivated', 0)} désactivée(s)"
+        ),
+        is_available=lambda: bool(settings.suwayomi_url),
+        unavailable_reason="SUWAYOMI_URL non configuré",
+        page_url="/suwayomi/extensions",
     )
 )
 _register(

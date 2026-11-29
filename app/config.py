@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     # series Komga just picked up after a Suwayomi download).
     komga_new_series_interval_hours: float = 0.25
     library_sync_interval_hours: float = 24.0
+    # Refresh of the installed Suwayomi extensions/sources list.
+    suwayomi_extensions_sync_interval_hours: float = 24.0
     enable_scheduler: bool = True
     # Timezone used to display job run times in the UI.
     display_timezone: str = "Europe/Paris"

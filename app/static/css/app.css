@@ -1201,3 +1201,22 @@ body {
         grid-column: auto;
     }
 }
+
+/* Extensions Suwayomi page */
+.ext-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+.ext-toolbar form { margin: 0; }
+.ext-table td { vertical-align: middle; }
+.ext-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    object-fit: cover;
+}
+.ext-inactive { opacity: 0.5; }
+.badge-nsfw { background: #dc262633; color: #f87171; }

@@ -122,3 +122,100 @@ def fetch_library(client: Optional[httpx.Client] = None) -> list[SuwayomiManga]:
     finally:
         if owns_client:
             client.close()
+
+
+_EXTENSIONS_QUERY = """
+query InstalledExtensions {
+  extensions(condition: { isInstalled: true }) {
+    nodes {
+      pkgName
+      name
+      lang
+      versionName
+      versionCode
+      isNsfw
+      isObsolete
+      hasUpdate
+      iconUrl
+      source { nodes { id name displayName lang isNsfw } }
+    }
+  }
+}
+"""
+
+
+@dataclass
+class SuwayomiSourceInfo:
+    id: str
+    name: str
+    display_name: str = ""
+    lang: str = ""
+    is_nsfw: bool = False
+
+
+@dataclass
+class SuwayomiExtensionInfo:
+    pkg_name: str
+    name: str
+    lang: str = ""
+    version_name: str = ""
+    version_code: Optional[int] = None
+    is_nsfw: bool = False
+    is_obsolete: bool = False
+    has_update: bool = False
+    icon_url: Optional[str] = None
+    sources: list[SuwayomiSourceInfo] = field(default_factory=list)
+
+
+def fetch_installed_extensions(client: Optional[httpx.Client] = None) -> list[SuwayomiExtensionInfo]:
+    """Every extension currently installed in Suwayomi, with its source(s).
+    Uses only fields present in both older (isNsfw/versionCode) and newer
+    Suwayomi releases, where they are merely deprecated."""
+    if not settings.suwayomi_url:
+        raise SuwayomiUnavailable("SUWAYOMI_URL is not configured")
+
+    base = settings.suwayomi_url.rstrip("/")
+    endpoint = base + "/api/graphql"
+    owns_client = client is None
+    client = client or _client()
+    try:
+        resp = client.post(endpoint, json={"query": _EXTENSIONS_QUERY})
+        resp.raise_for_status()
+        payload = resp.json()
+        if payload.get("errors"):
+            raise SuwayomiUnavailable(str(payload["errors"]))
+        extensions: list[SuwayomiExtensionInfo] = []
+        for node in payload["data"]["extensions"]["nodes"]:
+            icon_url = node.get("iconUrl")
+            if icon_url and icon_url.startswith("/"):
+                icon_url = base + icon_url
+            sources = [
+                SuwayomiSourceInfo(
+                    id=str(src["id"]),
+                    name=src.get("name") or "",
+                    display_name=src.get("displayName") or "",
+                    lang=src.get("lang") or "",
+                    is_nsfw=bool(src.get("isNsfw")),
+                )
+                for src in (node.get("source") or {}).get("nodes", [])
+            ]
+            extensions.append(
+                SuwayomiExtensionInfo(
+                    pkg_name=node["pkgName"],
+                    name=node.get("name") or node["pkgName"],
+                    lang=node.get("lang") or "",
+                    version_name=node.get("versionName") or "",
+                    version_code=node.get("versionCode"),
+                    is_nsfw=bool(node.get("isNsfw")),
+                    is_obsolete=bool(node.get("isObsolete")),
+                    has_update=bool(node.get("hasUpdate")),
+                    icon_url=icon_url,
+                    sources=sources,
+                )
+            )
+        return extensions
+    except httpx.HTTPError as exc:
+        raise SuwayomiUnavailable(f"could not reach Suwayomi at {endpoint}: {exc}") from exc
+    finally:
+        if owns_client:
+            client.close()
