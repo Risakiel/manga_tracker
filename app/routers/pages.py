@@ -255,7 +255,7 @@ def manga_set_mangaupdates_url(
         sync_manga_with_mangaupdates(session, manga)
         enrich_with_anilist(session, manga)
         _push_mangaupdates_link_to_komga(session, manga)
-    return RedirectResponse(f"/manga/{manga_id}", status_code=303)
+    return RedirectResponse(f"/manga/{manga_id}#sources", status_code=303)
 
 
 def _push_mangaupdates_link_to_komga(session: Session, manga: Manga) -> None:
@@ -295,7 +295,7 @@ def manga_set_server_folder(
         manga.updated_at = datetime.now(timezone.utc)
         session.add(manga)
         session.commit()
-    return RedirectResponse(f"/manga/{manga_id}", status_code=303)
+    return RedirectResponse(f"/manga/{manga_id}#rangement", status_code=303)
 
 
 @router.post("/manga/{manga_id}/category")
@@ -309,7 +309,7 @@ def manga_set_category(manga_id: int, category: str = Form(...), session: Sessio
             session.commit()
         except ValueError:
             pass
-    return RedirectResponse(f"/manga/{manga_id}", status_code=303)
+    return RedirectResponse(f"/manga/{manga_id}#rangement", status_code=303)
 
 
 @router.post("/manga/{manga_id}/manual-match")
@@ -341,7 +341,7 @@ def manga_manual_match(
         session.add(manga)
         session.commit()
         _push_mangaupdates_link_to_komga(session, manga)
-    return RedirectResponse(f"/manga/{manga_id}", status_code=303)
+    return RedirectResponse(f"/manga/{manga_id}#sources", status_code=303)
 
 
 @router.post("/manga/{manga_id}/anilist-url")
@@ -354,7 +354,7 @@ def manga_set_anilist_url(manga_id: int, anilist_url: str = Form(...), session: 
         session.add(manga)
         session.commit()
         sync_manga_with_anilist_link(session, manga)
-    return RedirectResponse(f"/manga/{manga_id}", status_code=303)
+    return RedirectResponse(f"/manga/{manga_id}#sources", status_code=303)
 
 
 @router.post("/manga/{manga_id}/anilist-manual-match")
@@ -371,7 +371,7 @@ def manga_anilist_manual_match(manga_id: int, anilist_id: int = Form(...), sessi
             manga.updated_at = datetime.now(timezone.utc)
             session.add(manga)
             session.commit()
-    return RedirectResponse(f"/manga/{manga_id}", status_code=303)
+    return RedirectResponse(f"/manga/{manga_id}#sources", status_code=303)
 
 
 @router.post("/manga/{manga_id}/mangadex-url")
@@ -384,7 +384,7 @@ def manga_set_mangadex_url(manga_id: int, mangadex_url: str = Form(...), session
         session.add(manga)
         session.commit()
         sync_manga_with_mangadex(session, manga)
-    return RedirectResponse(f"/manga/{manga_id}", status_code=303)
+    return RedirectResponse(f"/manga/{manga_id}#sources", status_code=303)
 
 
 @router.post("/manga/{manga_id}/mangadex-manual-match")
@@ -400,7 +400,7 @@ def manga_mangadex_manual_match(manga_id: int, mangadex_id: str = Form(...), ses
         manga.updated_at = datetime.now(timezone.utc)
         session.add(manga)
         session.commit()
-    return RedirectResponse(f"/manga/{manga_id}", status_code=303)
+    return RedirectResponse(f"/manga/{manga_id}#sources", status_code=303)
 
 
 @router.post("/manga/{manga_id}/identify/search", response_class=HTMLResponse)
@@ -441,7 +441,7 @@ def manga_set_preferred_chapter_source(
         manga.updated_at = datetime.now(timezone.utc)
         session.add(manga)
         session.commit()
-    return RedirectResponse(f"/manga/{manga_id}", status_code=303)
+    return RedirectResponse(f"/manga/{manga_id}#sources", status_code=303)
 
 
 @router.post("/manga/{manga_id}/reading-unit")
@@ -459,7 +459,7 @@ def manga_set_reading_unit(manga_id: int, unit: str = Form(...), session: Sessio
         manga.updated_at = datetime.now(timezone.utc)
         session.add(manga)
         session.commit()
-    return RedirectResponse(f"/manga/{manga_id}", status_code=303)
+    return RedirectResponse(f"/manga/{manga_id}#rangement", status_code=303)
 
 
 @router.post("/sync-all")
