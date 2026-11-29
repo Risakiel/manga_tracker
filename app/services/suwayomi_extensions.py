@@ -107,3 +107,20 @@ def sync_suwayomi_extensions(session: Session, progress_callback: Optional[Progr
     if progress_callback:
         progress_callback(len(installed), len(installed))
     return counts
+
+
+LOCAL_SOURCE_ID = "0"
+
+
+def resolve_source(session: Session, source_id: Optional[str]) -> tuple[Optional[SuwayomiSource], Optional[SuwayomiExtension]]:
+    """The stored source and its extension for a manga's suwayomi_source_id
+    (either may be None if the extensions list hasn't seen it yet)."""
+    if not source_id:
+        return None, None
+    source = session.exec(select(SuwayomiSource).where(SuwayomiSource.source_id == source_id)).first()
+    if source is None:
+        return None, None
+    extension = session.exec(
+        select(SuwayomiExtension).where(SuwayomiExtension.pkg_name == source.extension_pkg_name)
+    ).first()
+    return source, extension

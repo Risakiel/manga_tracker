@@ -198,3 +198,90 @@ def test_extension_tables_are_created_on_existing_database(monkeypatch, tmp_path
     assert {"suwayomi_extension", "suwayomi_source"} <= tables
     with engine.connect() as conn:
         assert conn.execute(text("SELECT title_en FROM manga")).scalar_one() == "Old"
+
+
+@respx.mock
+def test_fetch_library_reads_source_id(monkeypatch):
+    monkeypatch.setattr(settings, "suwayomi_url", SUWAYOMI)
+    route = respx.post(f"{SUWAYOMI}/api/graphql").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "data": {
+                    "mangas": {
+                        "totalCount": 1,
+                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                        "nodes": [{"id": 7, "title": "T", "sourceId": "8598370605081191622", "downloadCount": 3}],
+                    }
+                }
+            },
+        )
+    )
+    [entry] = suwayomi_client.fetch_library()
+    assert "sourceId" in json.loads(route.calls.last.request.content)["query"]
+    assert entry.source_id == "8598370605081191622"
+
+
+def test_suwayomi_sync_stores_source_on_matched_and_created_manga(db, monkeypatch):
+    from app.models import Category, Manga
+    from app.services import sync_service
+
+    db.add(Manga(category=Category.manga, title_en="Existing", server_folder="Existing", mangaupdates_url="x"))
+    db.commit()
+    monkeypatch.setattr(
+        suwayomi_client,
+        "fetch_library",
+        lambda client=None: [
+            suwayomi_client.SuwayomiManga(id=1, title="Existing", source_id="111"),
+            suwayomi_client.SuwayomiManga(id=2, title="Totally New Title", source_id="222"),
+        ],
+    )
+    monkeypatch.setattr(sync_service, "sync_manga_with_mangaupdates", lambda *a, **k: None)
+
+    sync_service.sync_suwayomi_library(db)
+
+    by_title = {m.title_en: m for m in db.exec(select(Manga)).all()}
+    assert by_title["Existing"].suwayomi_source_id == "111"
+    assert by_title["Totally New Title"].suwayomi_source_id == "222"
+
+
+def test_detail_page_shows_extension(db):
+    from app.models import Category, Manga
+
+    suwayomi_extensions.apply_extensions(db, [_ext("ext.fr.ortega", "Ortega Scans", ["8598"])])
+    manga = Manga(category=Category.manga, title_en="Some Manga", server_folder="Some Manga", suwayomi_source_id="8598")
+    unknown = Manga(category=Category.manga, title_en="Other", server_folder="Other", suwayomi_source_id="999")
+    db.add(manga)
+    db.add(unknown)
+    db.commit()
+
+    def _override():
+        yield db
+
+    previous = app.dependency_overrides.get(get_session)
+    app.dependency_overrides[get_session] = _override
+    try:
+        with TestClient(app) as client:
+            text_ = client.get(f"/manga/{manga.id}").text
+            assert "Extension Suwayomi" in text_ and "Ortega Scans" in text_
+            assert "absente de la" in client.get(f"/manga/{unknown.id}").text
+            assert "1 manga(s)" in client.get("/suwayomi/extensions").text
+    finally:
+        if previous is None:
+            app.dependency_overrides.pop(get_session, None)
+        else:
+            app.dependency_overrides[get_session] = previous
+
+
+def test_suwayomi_source_column_added_to_existing_manga_table(monkeypatch, tmp_path):
+    engine = sa_create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE manga (id INTEGER PRIMARY KEY, category VARCHAR, title_en VARCHAR, server_folder VARCHAR)"))
+        conn.execute(text("INSERT INTO manga (category, title_en, server_folder) VALUES ('manga', 'Old', 'Old')"))
+    monkeypatch.setattr(database, "engine", engine)
+
+    database.init_db()
+
+    assert "suwayomi_source_id" in {c["name"] for c in inspect(engine).get_columns("manga")}
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT title_en, suwayomi_source_id FROM manga")).one() == ("Old", None)

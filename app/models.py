@@ -116,6 +116,10 @@ class Manga(SQLModel, table=True):
     suwayomi_manga_id: Optional[int] = Field(default=None, index=True)
     suwayomi_chapter_count: Optional[int] = None
     suwayomi_categories_json: str = Field(default="[]", sa_column=Column(Text))
+    # Suwayomi source (64-bit id, as text) the manga is read from -- refreshed
+    # on every Suwayomi sync and resolved to its extension through the
+    # suwayomi_source / suwayomi_extension tables. "0" is Suwayomi's local source.
+    suwayomi_source_id: Optional[str] = Field(default=None, index=True)
 
     komga_series_id: Optional[str] = Field(default=None, index=True)
     komga_books_count: Optional[int] = None
