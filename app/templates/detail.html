@@ -46,9 +46,9 @@
         {% if manga.cover_url %}<img class="detail-cover" src="{{ manga.cover_url }}" alt="">{% endif %}
     </div>
     <div class="detail-right">
-        {# Four big blocks, one per source of truth: Suwayomi (download +
-           filing, since filing follows from Suwayomi), Komga, MangaUpdates
-           (and the other external links), then the manga's own metadata. #}
+        {# Four big blocks in a 2x2 grid: Suwayomi (download + filing, since
+           filing follows from Suwayomi) | Komga, then MangaUpdates (and the
+           other external links) | the manga's own metadata. #}
 
         <!-- Suwayomi: download source, categories, chapter count, and where/how the files are filed. -->
         <article id="suwayomi" class="detail-block">
