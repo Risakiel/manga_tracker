@@ -112,6 +112,16 @@ class Manga(SQLModel, table=True):
     # NULL = not detected yet, treated as chapters.
     reading_unit: Optional[ReadingUnit] = Field(default=None, index=True)
     reading_unit_pinned: Optional[bool] = None
+    # Which detector last set reading_unit: "suwayomi" (chapter names from
+    # the Suwayomi API -- preferred, it's where the files come from) or
+    # "komga" (book titles). Once Suwayomi has decided, Komga no longer does.
+    reading_unit_detected_by: Optional[str] = None
+
+    # Set on mangas auto-created by the Suwayomi sync: their category
+    # (guessed from the genres) and reading unit still have to be checked by
+    # hand in the Suwayomi menu, which will later decide where the files are
+    # filed. NULL/False = nothing to review (every row that predates this).
+    suwayomi_review_pending: Optional[bool] = Field(default=None, index=True)
 
     suwayomi_manga_id: Optional[int] = Field(default=None, index=True)
     suwayomi_chapter_count: Optional[int] = None

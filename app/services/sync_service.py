@@ -73,6 +73,36 @@ def set_reading_unit(manga: Manga, unit: ReadingUnit, pinned: bool, client: http
         refresh_volume_count(manga, client=client)
 
 
+def detect_reading_unit_from_suwayomi(
+    manga: Manga,
+    previous_download_count: Optional[int],
+    client: Optional[httpx.Client] = None,
+    force: bool = False,
+) -> None:
+    """Chapters or volumes, from the chapter names Suwayomi lists. Skipped
+    when the unit was set by hand, and when Suwayomi already decided it and
+    no new chapter was downloaded since (one GraphQL call per manga
+    otherwise). Best-effort: a Suwayomi error just leaves the unit as is."""
+    if manga.reading_unit_pinned or manga.suwayomi_manga_id is None:
+        return
+    if (
+        not force
+        and manga.reading_unit is not None
+        and manga.reading_unit_detected_by == "suwayomi"
+        and previous_download_count == manga.suwayomi_chapter_count
+    ):
+        return
+    try:
+        names = suwayomi_client.fetch_chapter_names(manga.suwayomi_manga_id, client=client)
+    except suwayomi_client.SuwayomiUnavailable as exc:
+        logger.warning("could not list Suwayomi chapters of %s: %s", manga.suwayomi_manga_id, exc)
+        return
+    unit = detect_unit(names)
+    if unit is not None:
+        set_reading_unit(manga, unit, pinned=False)
+        manga.reading_unit_detected_by = "suwayomi"
+
+
 def sync_manga_with_mangaupdates(session: Session, manga: Manga, client: httpx.Client | None = None) -> None:
     try:
         series, candidates = mangaupdates_client.resolve_series(
@@ -258,7 +288,11 @@ def sync_suwayomi_library(
     guessed from Suwayomi's genre tags, corrigible later), then given an
     immediate best-effort MangaUpdates sync so it isn't left completely
     blank. Suwayomi's own categories (its user-organized library groupings)
-    are copied onto every matched/created manga either way.
+    are copied onto every matched/created manga either way, and the reading
+    unit (chapters/volumes) is detected from Suwayomi's chapter names.
+
+    A created manga is flagged suwayomi_review_pending: it shows in the
+    Suwayomi menu until its category and reading unit are confirmed there.
     """
     try:
         library = suwayomi_client.fetch_library()
@@ -280,7 +314,7 @@ def sync_suwayomi_library(
     # first's suwayomi_manga_id -- track claims so a duplicate falls through
     # to auto-create instead, since it's a genuinely distinct library item.
     claimed_ids: set[int] = set()
-    with httpx.Client(timeout=15.0) as mu_client:
+    with httpx.Client(timeout=15.0) as mu_client, suwayomi_client._client() as suwayomi_http:
         for i, entry in enumerate(library, start=1):
             manga = by_folder.get(normalize_title(entry.title))
             if manga is not None and manga.id in claimed_ids:
@@ -294,11 +328,13 @@ def sync_suwayomi_library(
 
             if manga is not None:
                 claimed_ids.add(manga.id)
+                previous_download_count = manga.suwayomi_chapter_count
                 manga.suwayomi_manga_id = entry.id
                 manga.suwayomi_chapter_count = entry.download_count
                 manga.suwayomi_categories = entry.categories
                 if entry.source_id is not None:
                     manga.suwayomi_source_id = entry.source_id
+                detect_reading_unit_from_suwayomi(manga, previous_download_count, client=suwayomi_http)
                 manga.updated_at = datetime.now(timezone.utc)
                 session.add(manga)
                 session.commit()
@@ -317,8 +353,10 @@ def sync_suwayomi_library(
                     cover_url=entry.thumbnail_url or "",
                     author=entry.author or "",
                     artist=entry.artist or "",
+                    suwayomi_review_pending=True,
                 )
                 manga.suwayomi_categories = entry.categories
+                detect_reading_unit_from_suwayomi(manga, None, client=suwayomi_http, force=True)
                 session.add(manga)
                 session.commit()
                 session.refresh(manga)
@@ -551,7 +589,7 @@ def _detect_reading_unit(
     """Chapters or volumes, from the Komga book titles. Skipped when the
     unit was set by hand, and when it is already known and the series has
     no new books since (one extra Komga call per series otherwise)."""
-    if manga.reading_unit_pinned:
+    if manga.reading_unit_pinned or manga.reading_unit_detected_by == "suwayomi":
         return
     if manga.reading_unit is not None and previous_books_count == series.books_count:
         return
@@ -563,6 +601,7 @@ def _detect_reading_unit(
     unit = detect_unit(book.name or book.title for book in books)
     if unit is not None:
         set_reading_unit(manga, unit, pinned=False)
+        manga.reading_unit_detected_by = "komga"
 
 
 def sync_manga_with_komga(

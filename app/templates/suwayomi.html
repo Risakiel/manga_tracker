@@ -8,12 +8,56 @@
     Suwayomi fait foi pour la liste des mangas suivis : chaque synchronisation met à jour le nombre de
     chapitres téléchargés et les catégories Suwayomi de tout ce qui est déjà suivi, et importe automatiquement
     (avec une tentative de rattachement MangaUpdates) tout ce qui est nouveau dans ta bibliothèque.
+    Le format (chapitres ou volumes) est détecté à partir des noms de chapitres Suwayomi, et chaque nouveau
+    manga attend ici que tu valides son type et son format.
 </p>
 
 <form method="post" action="/suwayomi/sync">
     <button type="submit" class="btn-sync btn-sync-block" {{ "disabled" if progress.running }}>{% include "_sync_icon.html" %}<span>Synchroniser maintenant</span></button>
 </form>
 {% include "_suwayomi_progress.html" %}
+
+{% if pending %}
+<article>
+    <h3>À valider ({{ pending | length }})</h3>
+    <p>
+        Nouveaux mangas importés depuis Suwayomi. Vérifie le type (il servira plus tard à savoir où ranger le dossier)
+        et le format : chapitres ou volumes, détecté automatiquement à partir des noms de chapitres Suwayomi.
+    </p>
+    <table>
+        <thead><tr><th></th><th>Titre</th><th>Extension</th><th>Chap./Vol. Suwayomi</th><th>Type</th><th>Format</th><th></th></tr></thead>
+        <tbody>
+        {% for manga in pending %}
+        {% set ext = extensions.get(manga.id) %}
+        <tr>
+            <td>{% if manga.cover_url %}<img class="cover-thumb" src="{{ manga.cover_url }}" alt="">{% endif %}</td>
+            <td><a href="/manga/{{ manga.id }}">{{ manga.title_en }}</a></td>
+            <td>{% if ext %}{{ ext.name }}{% elif manga.suwayomi_source_id == local_source_id %}Local{% else %}?{% endif %}</td>
+            <td>{{ manga.suwayomi_chapter_count if manga.suwayomi_chapter_count is not none else "?" }}</td>
+            <td>
+                <select name="category" form="review-{{ manga.id }}">
+                    <option value="manga" {{ "selected" if manga.category.value == "manga" }}>Manga</option>
+                    <option value="pornhwa" {{ "selected" if manga.category.value == "pornhwa" }}>Pornhwa</option>
+                </select>
+            </td>
+            <td>
+                <select name="unit" form="review-{{ manga.id }}">
+                    <option value="chapters" {{ "selected" if not manga.is_volumes }}>Chapitres{% if manga.reading_unit and not manga.is_volumes %} (détecté){% endif %}</option>
+                    <option value="volumes" {{ "selected" if manga.is_volumes }}>Volumes{% if manga.is_volumes %} (détecté){% endif %}</option>
+                </select>
+                {% if manga.reading_unit is none %}<br><small>non détecté</small>{% endif %}
+            </td>
+            <td>
+                <form method="post" action="/suwayomi/review/{{ manga.id }}" id="review-{{ manga.id }}" style="margin:0">
+                    <button type="submit">Valider</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</article>
+{% endif %}
 
 {% if unresolved %}
 <article>

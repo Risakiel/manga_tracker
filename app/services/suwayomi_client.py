@@ -222,3 +222,35 @@ def fetch_installed_extensions(client: Optional[httpx.Client] = None) -> list[Su
     finally:
         if owns_client:
             client.close()
+
+
+_CHAPTER_NAMES_QUERY = """
+query MangaChapterNames($mangaId: Int!) {
+  chapters(condition: { mangaId: $mangaId }, first: 200) {
+    nodes { name }
+  }
+}
+"""
+
+
+def fetch_chapter_names(manga_id: int, client: Optional[httpx.Client] = None) -> list[str]:
+    """The chapter names Suwayomi lists for a manga ("Chapter 12", "Tome 3",
+    ...) -- what tells a volume-based source from a chapter-based one."""
+    if not settings.suwayomi_url:
+        raise SuwayomiUnavailable("SUWAYOMI_URL is not configured")
+
+    endpoint = settings.suwayomi_url.rstrip("/") + "/api/graphql"
+    owns_client = client is None
+    client = client or _client()
+    try:
+        resp = client.post(endpoint, json={"query": _CHAPTER_NAMES_QUERY, "variables": {"mangaId": manga_id}})
+        resp.raise_for_status()
+        payload = resp.json()
+        if payload.get("errors"):
+            raise SuwayomiUnavailable(str(payload["errors"]))
+        return [node.get("name") or "" for node in payload["data"]["chapters"]["nodes"]]
+    except httpx.HTTPError as exc:
+        raise SuwayomiUnavailable(f"could not reach Suwayomi at {endpoint}: {exc}") from exc
+    finally:
+        if owns_client:
+            client.close()

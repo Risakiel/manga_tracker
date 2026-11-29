@@ -452,6 +452,7 @@ def manga_set_reading_unit(manga_id: int, unit: str = Form(...), session: Sessio
         if unit == "auto":
             manga.reading_unit = None
             manga.reading_unit_pinned = False
+            manga.reading_unit_detected_by = None
         elif unit in {u.value for u in ReadingUnit}:
             set_reading_unit(manga, ReadingUnit(unit), pinned=True)
         manga.updated_at = datetime.now(timezone.utc)
@@ -486,18 +487,59 @@ def suwayomi_sync_progress_partial(request: Request):
 
 @router.get("/suwayomi", response_class=HTMLResponse)
 def suwayomi_page(request: Request, session: Session = Depends(get_session)):
-    unresolved = session.exec(
-        select(Manga).where(Manga.mangaupdates_url == "").order_by(Manga.created_at.desc()).limit(50)
+    pending = session.exec(
+        select(Manga).where(Manga.suwayomi_review_pending == True).order_by(Manga.created_at.desc())  # noqa: E712
     ).all()
+    unresolved = session.exec(
+        select(Manga)
+        .where(Manga.mangaupdates_url == "")
+        .where(or_(Manga.suwayomi_review_pending == None, Manga.suwayomi_review_pending == False))  # noqa: E711,E712
+        .order_by(Manga.created_at.desc())
+        .limit(50)
+    ).all()
+    extensions = {m.id: resolve_source(session, m.suwayomi_source_id)[1] for m in pending}
     return templates.TemplateResponse(
         request,
         "suwayomi.html",
         {
+            "pending": pending,
+            "extensions": extensions,
+            "local_source_id": LOCAL_SOURCE_ID,
             "unresolved": unresolved,
             "progress": _suwayomi_sync_progress,
             "flash": request.query_params.get("flash"),
         },
     )
+
+
+@router.post("/suwayomi/review/{manga_id}")
+def suwayomi_review(
+    manga_id: int,
+    category: str = Form(...),
+    unit: str = Form(...),
+    session: Session = Depends(get_session),
+):
+    """Confirms the category and reading unit of a manga freshly imported
+    from Suwayomi, taking it off the "À valider" list. A unit that differs
+    from the detected one (or replaces "not detected") is pinned so the
+    automatic detection never overrides it."""
+    manga = session.get(Manga, manga_id)
+    if manga is None:
+        return RedirectResponse("/suwayomi", status_code=303)
+    try:
+        new_category = Category(category)
+    except ValueError:
+        return RedirectResponse("/suwayomi?flash=Catégorie+inconnue.", status_code=303)
+    if new_category != manga.category:
+        manga.category = new_category
+        manga.server_folder = library_client.suggest_folder(manga.title_en, new_category) or manga.title_en
+    if unit in {u.value for u in ReadingUnit} and (manga.reading_unit is None or ReadingUnit(unit) != manga.reading_unit):
+        set_reading_unit(manga, ReadingUnit(unit), pinned=True)
+    manga.suwayomi_review_pending = False
+    manga.updated_at = datetime.now(timezone.utc)
+    session.add(manga)
+    session.commit()
+    return RedirectResponse(f"/suwayomi?{urlencode({'flash': f'{manga.title_en} validé.'})}", status_code=303)
 
 
 @router.get("/suwayomi/extensions", response_class=HTMLResponse)
