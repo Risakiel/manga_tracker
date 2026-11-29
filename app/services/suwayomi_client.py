@@ -35,6 +35,14 @@ query LibraryMangas($after: Cursor) {
 }
 """
 
+_CATEGORIES_QUERY = """
+query Categories {
+  categories {
+    nodes { id name order }
+  }
+}
+"""
+
 # Suwayomi genre tags (copied from the source site) that reliably signal adult
 # content -- used to auto-classify newly-imported manga as Manga vs Pornhwa.
 # Confirmed against this user's real library: "pornhwa"/"pornwha" (137
@@ -120,6 +128,33 @@ def fetch_library(client: Optional[httpx.Client] = None) -> list[SuwayomiManga]:
                 break
             after = page_info.get("endCursor")
         return mangas
+    except httpx.HTTPError as exc:
+        raise SuwayomiUnavailable(f"could not reach Suwayomi at {endpoint}: {exc}") from exc
+    finally:
+        if owns_client:
+            client.close()
+
+
+def fetch_categories(client: Optional[httpx.Client] = None) -> list[str]:
+    """User-created Suwayomi categories, in the order set in Suwayomi.
+
+    Suwayomi's built-in "Default" category (id 0, holds uncategorized manga)
+    isn't a user category, so it's left out."""
+    if not settings.suwayomi_url:
+        raise SuwayomiUnavailable("SUWAYOMI_URL is not configured")
+
+    endpoint = settings.suwayomi_url.rstrip("/") + "/api/graphql"
+    owns_client = client is None
+    client = client or _client()
+    try:
+        resp = client.post(endpoint, json={"query": _CATEGORIES_QUERY})
+        resp.raise_for_status()
+        payload = resp.json()
+        if payload.get("errors"):
+            raise SuwayomiUnavailable(str(payload["errors"]))
+        nodes = [n for n in payload["data"]["categories"]["nodes"] if n.get("id") != 0]
+        nodes.sort(key=lambda n: (n.get("order") or 0, n.get("id") or 0))
+        return [n["name"] for n in nodes]
     except httpx.HTTPError as exc:
         raise SuwayomiUnavailable(f"could not reach Suwayomi at {endpoint}: {exc}") from exc
     finally:

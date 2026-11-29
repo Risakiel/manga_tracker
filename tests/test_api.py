@@ -489,3 +489,39 @@ def test_validating_files_the_downloads_in_the_background(client, monkeypatch):
 def test_suwayomi_page_shows_downloads_section(client):
     page = client.get("/suwayomi").text
     assert "Téléchargements Suwayomi à ranger" in page
+
+
+def test_dashboard_counters_per_category_and_status(client):
+    from sqlmodel import delete
+
+    from app.models import SuwayomiCategory
+
+    with Session(engine) as session:
+        session.exec(delete(Manga))
+        session.exec(delete(SuwayomiCategory))
+        session.add_all([SuwayomiCategory(name="À suivre", position=0), SuwayomiCategory(name="Abandonné", position=1)])
+        for i, (cats, status) in enumerate([(["À suivre"], Status.ongoing), (["À suivre"], Status.hiatus), ([], Status.complete)]):
+            m = Manga(
+                category=Category.manga,
+                title_en=f"Counter {i}",
+                server_folder=f"Counter {i}",
+                mangaupdates_url="",
+                status=status,
+            )
+            m.suwayomi_categories = cats
+            session.add(m)
+        session.commit()
+
+    resp = client.get("/")
+    text = " ".join(resp.text.split())
+    assert "<strong>3</strong> All" in text
+    assert "<strong>2</strong> À suivre" in text
+    assert "<strong>0</strong> Abandonné" in text
+    assert "<strong>1</strong> Ongoing" in text
+    assert "<strong>1</strong> Hiatus" in text
+    assert "<strong>0</strong> Dropped" in text
+    assert text.index("À suivre</a>") < text.index("Abandonné</a>") < text.index("Ongoing</a>")
+    assert "suivis" not in text
+
+    resp = client.get("/?suwayomi_category=%C3%80%20suivre")
+    assert "Counter 0" in resp.text and "Counter 1" in resp.text and "Counter 2" not in resp.text

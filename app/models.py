@@ -365,3 +365,15 @@ class SuwayomiSource(SQLModel, table=True):
     last_seen_at: datetime = Field(default_factory=utcnow)
     deactivated_at: Optional[datetime] = None
     updated_at: datetime = Field(default_factory=utcnow)
+
+
+class SuwayomiCategory(SQLModel, table=True):
+    """A user-created Suwayomi category, refreshed on every Suwayomi sync so
+    the dashboard can show one counter per category -- in Suwayomi's own
+    order, and including categories that currently hold no manga."""
+
+    __tablename__ = "suwayomi_category"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str = Field(index=True, unique=True)
+    position: int = 0

@@ -3,13 +3,19 @@
 {% block page_title %}Tableau de bord{% endblock %}
 {% block content %}
 
-{% set no_filter = not (filters.status or filters.needs_manual_match == "true" or filters.behind == "true") %}
+{% set no_filter = not (filters.status or filters.suwayomi_category or filters.needs_manual_match == "true" or filters.behind == "true") %}
 <div class="stats-row">
-    <a class="stat-card {{ "active" if no_filter }}" href="/"><strong>{{ stats.total }}</strong> suivis</a>
-    <a class="stat-card {{ "active" if filters.status == "ongoing" }}" href="/?status=ongoing"><strong>{{ stats.ongoing }}</strong> en cours</a>
-    <a class="stat-card {{ "active" if filters.status == "complete" }}" href="/?status=complete"><strong>{{ stats.complete }}</strong> terminés</a>
-    <a class="stat-card {{ "active" if filters.behind == "true" }}" href="/?behind=true"><strong>{{ stats.behind }}</strong> en retard</a>
-    <a class="stat-card {{ "active" if filters.needs_manual_match == "true" }}" href="/?needs_manual_match=true"><strong>{{ stats.needs_match }}</strong> à re-matcher</a>
+    <a class="stat-card {{ "active" if no_filter }}" href="/"><strong>{{ stats.total }}</strong> All</a>
+    {% if stats.by_category %}
+    <span class="stats-separator" aria-hidden="true"></span>
+    {% for name, count in stats.by_category %}
+    <a class="stat-card {{ "active" if filters.suwayomi_category == name and not filters.status }}" href="/?suwayomi_category={{ name | urlencode }}"><strong>{{ count }}</strong> {{ name }}</a>
+    {% endfor %}
+    {% endif %}
+    <span class="stats-separator" aria-hidden="true"></span>
+    {% for name, count in stats.by_status %}
+    <a class="stat-card {{ "active" if filters.status == name and not filters.suwayomi_category }}" href="/?status={{ name }}"><strong>{{ count }}</strong> {{ name | capitalize }}</a>
+    {% endfor %}
 </div>
 
 <form id="filters" hx-get="/partials/mangas-table" hx-target="#mangas-table-wrapper" hx-trigger="change, keyup delay:300ms from:#q">
