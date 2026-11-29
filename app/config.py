@@ -21,6 +21,16 @@ class Settings(BaseSettings):
     # exactly two subdirectories: "Manga" and "Pornhwa".
     library_root: Path = Path("/library")
 
+    # Where Suwayomi writes its downloads ("<source>/<manga>/<chapter>.cbz")
+    # and where conflicting CBZ are parked. Empty = "Suwayomi/mangas" and
+    # "_Suwayomi_Conflicts" inside library_root (the old Unraid script's layout).
+    suwayomi_downloads_dir: str = ""
+    suwayomi_conflicts_dir: str = ""
+    # A CBZ modified more recently than this is considered still downloading.
+    suwayomi_filing_min_age_seconds: int = 120
+    # Default interval of the job that files Suwayomi downloads into the library.
+    suwayomi_filing_interval_hours: float = 0.5
+
     # How often every tracked manga is re-checked against MangaUpdates,
     # falling through to MangaDex/AniList for whichever ones still have no
     # usable chapter count (see sync_all_manga_sources) -- an already

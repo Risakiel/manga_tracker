@@ -32,6 +32,7 @@ from app.models import (
 from app.services import jobs, scheduler
 from app.services import anilist_client, komga_client, library_client, mangadex_client, mangaupdates_client
 from app.services.excel_importer import import_excel
+from app.services import suwayomi_files
 from app.services.suwayomi_extensions import LOCAL_SOURCE_ID, resolve_source
 from app.services.sync_service import (
     apply_identify,
@@ -506,6 +507,10 @@ def suwayomi_page(request: Request, session: Session = Depends(get_session)):
             "extensions": extensions,
             "local_source_id": LOCAL_SOURCE_ID,
             "unresolved": unresolved,
+            "downloads": suwayomi_files.download_overview(session),
+            "downloads_available": suwayomi_files.is_available(),
+            "downloads_root": suwayomi_files.downloads_root(),
+            "filing_progress": jobs.state("suwayomi_files"),
             "progress": _suwayomi_sync_progress,
             "flash": request.query_params.get("flash"),
         },
@@ -517,12 +522,14 @@ def suwayomi_review(
     manga_id: int,
     category: str = Form(...),
     unit: str = Form(...),
+    folder: str = Form(""),
     session: Session = Depends(get_session),
 ):
-    """Confirms the category and reading unit of a manga freshly imported
-    from Suwayomi, taking it off the "À valider" list. A unit that differs
-    from the detected one (or replaces "not detected") is pinned so the
-    automatic detection never overrides it."""
+    """Confirms the category, reading unit and library folder of a manga
+    freshly imported from Suwayomi, taking it off the "À valider" list, then
+    files its already downloaded CBZ into that folder in the background. A
+    unit that differs from the detected one (or replaces "not detected") is
+    pinned so the automatic detection never overrides it."""
     manga = session.get(Manga, manga_id)
     if manga is None:
         return RedirectResponse("/suwayomi", status_code=303)
@@ -530,16 +537,46 @@ def suwayomi_review(
         new_category = Category(category)
     except ValueError:
         return RedirectResponse("/suwayomi?flash=Catégorie+inconnue.", status_code=303)
-    if new_category != manga.category:
-        manga.category = new_category
-        manga.server_folder = library_client.suggest_folder(manga.title_en, new_category) or manga.title_en
+    folder = folder.strip().strip("/\\")
+    if new_category != manga.category and (not folder or folder == manga.server_folder):
+        # The suggested folder was picked for the old category.
+        folder = library_client.suggest_folder(manga.title_en, new_category) or manga.title_en
+    manga.category = new_category
+    if folder and "/" not in folder and "\\" not in folder and folder not in {".", ".."}:
+        manga.server_folder = folder
     if unit in {u.value for u in ReadingUnit} and (manga.reading_unit is None or ReadingUnit(unit) != manga.reading_unit):
         set_reading_unit(manga, ReadingUnit(unit), pinned=True)
     manga.suwayomi_review_pending = False
     manga.updated_at = datetime.now(timezone.utc)
     session.add(manga)
     session.commit()
-    return RedirectResponse(f"/suwayomi?{urlencode({'flash': f'{manga.title_en} validé.'})}", status_code=303)
+    flash = f"{manga.title_en} validé."
+    if suwayomi_files.is_available():
+        jobs.start_manga_filing(manga.id)
+        flash += " Rangement des CBZ lancé en arrière-plan (résultat dans l'Historique)."
+    else:
+        flash += " Rangement des CBZ impossible : dossier de téléchargements Suwayomi introuvable."
+    return RedirectResponse(f"/suwayomi?{urlencode({'flash': flash})}", status_code=303)
+
+
+@router.post("/suwayomi/files/run")
+def suwayomi_files_run():
+    if not suwayomi_files.is_available():
+        return RedirectResponse("/suwayomi?flash=Dossier+de+téléchargements+Suwayomi+introuvable.", status_code=303)
+    if not jobs.start_in_background("suwayomi_files"):
+        return RedirectResponse("/suwayomi?flash=Un+rangement+est+déjà+en+cours...", status_code=303)
+    return RedirectResponse("/suwayomi?flash=Rangement+lancé+en+arrière-plan+(résultat+dans+l'Historique).", status_code=303)
+
+
+@router.post("/suwayomi/files/simulate")
+def suwayomi_files_simulate():
+    if not suwayomi_files.is_available():
+        return RedirectResponse("/suwayomi?flash=Dossier+de+téléchargements+Suwayomi+introuvable.", status_code=303)
+    jobs.start_filing_simulation()
+    return RedirectResponse(
+        "/suwayomi?flash=Simulation+lancée+:+aucun+fichier+ne+sera+touché,+le+plan+apparaît+dans+l'Historique.",
+        status_code=303,
+    )
 
 
 @router.get("/suwayomi/extensions", response_class=HTMLResponse)
@@ -635,6 +672,7 @@ def import_post(request: Request, file: UploadFile = File(...), session: Session
 
 _LOG_SOURCE_LABELS = {
     "job": "⏱️ Tâche",
+    "files": "📦 Rangement",
     "suwayomi": "Suwayomi",
     "komga": "Komga",
     "library": "Dossiers serveur",

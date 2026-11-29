@@ -65,7 +65,7 @@
         <td>{% if log.trigger %}<span class="tag {{ 'tag-blue' if log.trigger == 'planifié' else 'tag-amber' }}">{{ log.trigger | capitalize }}</span>{% endif %}</td>
         <td><small>{% if log.finished_at %}{{ log.duration_seconds | duration }}{% elif log.status.value == "running" %}en cours{% endif %}</small></td>
         <td>{% if log.manga_id %}<a href="/manga/{{ log.manga_id }}">{{ manga_titles.get(log.manga_id, "#" ~ log.manga_id) }}</a>{% else %}—{% endif %}</td>
-        <td>{{ log.message }}</td>
+        <td style="white-space:pre-line">{{ log.message }}</td>
     </tr>
     {% else %}
     <tr><td colspan="7">{{ "Aucun événement ne correspond à ces filtres." if active_filters else "Aucun événement pour le moment." }}</td></tr>

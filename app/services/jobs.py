@@ -19,8 +19,9 @@ from sqlmodel import Session, select
 
 from app.config import settings
 from app.database import session_scope
-from app.models import ScheduledJob, SyncLog, SyncSource, SyncStatus
+from app.models import Manga, ScheduledJob, SyncLog, SyncSource, SyncStatus
 from app.services import library_client
+from app.services import suwayomi_files
 from app.services.suwayomi_extensions import sync_suwayomi_extensions
 from app.services.sync_service import (
     sync_all_manga_sources,
@@ -121,6 +122,26 @@ _register(
         is_available=lambda: bool(settings.suwayomi_url),
         unavailable_reason="SUWAYOMI_URL non configuré",
         page_url="/suwayomi/extensions",
+    )
+)
+_register(
+    JobDef(
+        id="suwayomi_files",
+        label="📦 Rangement des téléchargements Suwayomi",
+        description=(
+            "Renomme (Ch_0001.cbz / Vol_0001.cbz) et déplace les CBZ téléchargés par Suwayomi dans Manga/ ou Pornhwa/ "
+            "selon le type validé. Les mangas encore « à valider » et les dossiers inconnus restent en place."
+        ),
+        run=lambda session, progress: suwayomi_files.file_all(session, progress_callback=progress),
+        default_interval_minutes=lambda: _hours(settings.suwayomi_filing_interval_hours),
+        result_keys=("moved", "conflicts", "waiting", "unknown"),
+        summary=lambda r: (
+            f"{r.get('moved', 0)} CBZ rangé(s), {r.get('conflicts', 0)} conflit(s), "
+            f"{r.get('waiting', 0)} manga(s) à valider, {r.get('unknown', 0)} dossier(s) non suivi(s)"
+        ),
+        is_available=suwayomi_files.is_available,
+        unavailable_reason="dossier de téléchargements Suwayomi introuvable sur le partage NAS",
+        page_url="/suwayomi",
     )
 )
 _register(
@@ -289,6 +310,38 @@ def start_in_background(job_id: str) -> bool:
     job.state["running"] = True
     threading.Thread(target=run_job, args=(job_id, "manuel"), daemon=True, name=f"job-{job_id}").start()
     return True
+
+
+def _with_filing_lock(target: Callable[[Session], object], name: str) -> None:
+    """Run `target` in a daemon thread, after any running "suwayomi_files"
+    job: two filings working on the same CBZ at once would race."""
+
+    def _run() -> None:
+        with JOBS["suwayomi_files"].lock:
+            try:
+                with session_scope() as session:
+                    target(session)
+            except Exception:  # noqa: BLE001 -- a background thread has nowhere to raise to
+                logger.exception("%s failed", name)
+
+    threading.Thread(target=_run, daemon=True, name=name).start()
+
+
+def start_manga_filing(manga_id: int) -> None:
+    """Files one manga's downloads in the background (the "Valider" button)."""
+
+    def _file(session: Session) -> None:
+        manga = session.get(Manga, manga_id)
+        if manga is not None:
+            suwayomi_files.file_manga(session, manga)
+
+    _with_filing_lock(_file, f"filing-{manga_id}")
+
+
+def start_filing_simulation() -> None:
+    """Dry run of the whole filing job: every planned move is written to the
+    history, no file is touched."""
+    _with_filing_lock(lambda session: suwayomi_files.file_all(session, dry_run=True), "filing-simulation")
 
 
 def mark_interrupted_runs() -> None:

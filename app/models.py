@@ -34,6 +34,8 @@ class SyncSource(str, Enum):
     excel = "excel"
     # One row per run of a scheduled/manual job (see app/services/jobs.py).
     job = "job"
+    # Suwayomi CBZ moved into the library folders (app/services/suwayomi_files.py).
+    files = "files"
 
 
 class SyncStatus(str, Enum):
@@ -124,6 +126,9 @@ class Manga(SQLModel, table=True):
     suwayomi_review_pending: Optional[bool] = Field(default=None, index=True)
 
     suwayomi_manga_id: Optional[int] = Field(default=None, index=True)
+    # Title as Suwayomi knows it, refreshed on every Suwayomi sync: it names
+    # the manga's download folder, which is how its CBZ are found and filed.
+    suwayomi_title: Optional[str] = None
     suwayomi_chapter_count: Optional[int] = None
     suwayomi_categories_json: str = Field(default="[]", sa_column=Column(Text))
     # Suwayomi source (64-bit id, as text) the manga is read from -- refreshed
