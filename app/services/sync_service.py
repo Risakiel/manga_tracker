@@ -330,6 +330,7 @@ def sync_suwayomi_library(
                 claimed_ids.add(manga.id)
                 previous_download_count = manga.suwayomi_chapter_count
                 manga.suwayomi_manga_id = entry.id
+                manga.suwayomi_title = entry.title
                 manga.suwayomi_chapter_count = entry.download_count
                 manga.suwayomi_categories = entry.categories
                 if entry.source_id is not None:
@@ -348,6 +349,7 @@ def sync_suwayomi_library(
                     server_folder=server_folder,
                     mangaupdates_url="",
                     suwayomi_manga_id=entry.id,
+                    suwayomi_title=entry.title,
                     suwayomi_chapter_count=entry.download_count,
                     suwayomi_source_id=entry.source_id,
                     cover_url=entry.thumbnail_url or "",

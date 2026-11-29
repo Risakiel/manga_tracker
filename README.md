@@ -128,17 +128,34 @@ au premier vrai test.
 ### Partage NAS ("Dossier serveur")
 
 Pour que le champ "Dossier serveur" d'une fiche manga propose une vraie liste des dossiers
-existants sur ton NAS (au lieu d'une simple saisie libre), monte le partage en lecture seule
-dans le conteneur — il doit contenir exactement deux sous-dossiers, `Manga` et `Pornhwa` :
+existants sur ton NAS (au lieu d'une simple saisie libre), et pour que les téléchargements
+Suwayomi soient rangés automatiquement, monte le partage **en lecture/écriture** dans le
+conteneur — il doit contenir les sous-dossiers `Manga`, `Pornhwa` et `Suwayomi/mangas` :
 
 ```yaml
 volumes:
-  - /mnt/remotes/192.168.1.41_Komga:/library:ro
+  - /mnt/remotes/192.168.1.41_Komga:/library
 ```
 
 Sur Unraid (template natif, pas docker-compose) : édite le conteneur, **Add another Path**
 avec Container Path `/library`, Host Path `/mnt/remotes/192.168.1.41_Komga`, Access Mode
-"Read Only". Sans ce montage, le champ reste un simple texte libre — la fonctionnalité est
+"Read/Write".
+
+### Rangement des téléchargements Suwayomi
+
+Reprise du script Unraid `Suwayomi-Manga_Auto` : chaque CBZ de `/library/Suwayomi/mangas/<Source>/<Manga>/`
+est renommé (`Ch_0005.cbz`, `Vol_0012.cbz`) puis déplacé dans `/library/Manga/<dossier>` ou
+`/library/Pornhwa/<dossier>` selon le **type validé dans le menu Suwayomi** (plus de listes de
+sources codées en dur). Ça se déclenche au clic sur « Valider » pour le manga concerné, et
+régulièrement via la tâche « 📦 Rangement des téléchargements Suwayomi » (toutes les 30 min par
+défaut, modifiable dans Planification de tâches). Règles :
+
+- seuls les dossiers qui correspondent exactement à un manga suivi **et validé** sont touchés ;
+- un CBZ modifié depuis moins de 2 min ou pas encore lisible (téléchargement en cours) attend le passage suivant ;
+- un chapitre déjà présent n'est remplacé que si le nouveau a plus de pages, ou autant de pages et pèse plus ;
+  sinon le nouveau va dans `/library/_Suwayomi_Conflicts/` (un doublon identique est simplement supprimé) ;
+- chaque rangement est tracé dans l'Historique (source « 📦 Rangement ») ; le bouton « Simuler » du menu
+  Suwayomi écrit le plan dans l'Historique sans rien déplacer. Sans ce montage, le champ reste un simple texte libre — la fonctionnalité est
 entièrement optionnelle.
 
 Si ta version de Suwayomi expose des noms de champs GraphQL différents de ceux utilisés

@@ -21,11 +21,12 @@
 <article>
     <h3>À valider ({{ pending | length }})</h3>
     <p>
-        Nouveaux mangas importés depuis Suwayomi. Vérifie le type (il servira plus tard à savoir où ranger le dossier)
-        et le format : chapitres ou volumes, détecté automatiquement à partir des noms de chapitres Suwayomi.
+        Nouveaux mangas importés depuis Suwayomi. Vérifie le type (il décide si les CBZ vont dans <code>Manga/</code>
+        ou <code>Pornhwa/</code>), le dossier de destination et le format : chapitres ou volumes, détecté automatiquement
+        à partir des noms de chapitres Suwayomi. « Valider » range aussitôt les CBZ déjà téléchargés de ce manga.
     </p>
     <table>
-        <thead><tr><th></th><th>Titre</th><th>Extension</th><th>Chap./Vol. Suwayomi</th><th>Type</th><th>Format</th><th></th></tr></thead>
+        <thead><tr><th></th><th>Titre</th><th>Extension</th><th>Chap./Vol. Suwayomi</th><th>Type</th><th>Dossier</th><th>Format</th><th></th></tr></thead>
         <tbody>
         {% for manga in pending %}
         {% set ext = extensions.get(manga.id) %}
@@ -39,6 +40,10 @@
                     <option value="manga" {{ "selected" if manga.category.value == "manga" }}>Manga</option>
                     <option value="pornhwa" {{ "selected" if manga.category.value == "pornhwa" }}>Pornhwa</option>
                 </select>
+            </td>
+            <td>
+                <input type="text" name="folder" form="review-{{ manga.id }}" value="{{ manga.server_folder }}"
+                       title="Nom du dossier dans Manga/ ou Pornhwa/ (existant ou à créer)" style="margin:0">
             </td>
             <td>
                 <select name="unit" form="review-{{ manga.id }}">
@@ -58,6 +63,53 @@
     </table>
 </article>
 {% endif %}
+
+<article>
+    <h3>Téléchargements Suwayomi à ranger{% if downloads %} ({{ downloads | length }}){% endif %}</h3>
+    {% if not downloads_available %}
+    <p>⚠️ Dossier de téléchargements introuvable : <code>{{ downloads_root }}</code>. Vérifie que le partage NAS est
+        monté sur <code>/library</code> (en <strong>lecture/écriture</strong>).</p>
+    {% else %}
+    <p>
+        Les CBZ de <code>{{ downloads_root }}</code> sont renommés (<code>Ch_0001.cbz</code> / <code>Vol_0001.cbz</code>)
+        et déplacés dans <code>Manga/</code> ou <code>Pornhwa/</code> selon le type validé, par la tâche planifiée
+        « 📦 Rangement des téléchargements Suwayomi » (fréquence dans <a href="/jobs">Planification de tâches</a>).
+        Un chapitre déjà présent n'est remplacé que par une version avec plus de pages (ou autant de pages et plus lourde) ;
+        sinon le nouveau part dans <code>_Suwayomi_Conflicts</code>. Tout est tracé dans l'<a href="/logs?source=files">Historique</a>.
+    </p>
+    <div style="display:flex;gap:1rem;flex-wrap:wrap">
+        <form method="post" action="/suwayomi/files/run" style="margin:0">
+            <button type="submit" {{ "disabled" if filing_progress.running }}>{{ "Rangement en cours…" if filing_progress.running else "Ranger maintenant" }}</button>
+        </form>
+        <form method="post" action="/suwayomi/files/simulate" style="margin:0">
+            <button type="submit" class="secondary">Simuler (sans rien déplacer)</button>
+        </form>
+    </div>
+    {% if downloads %}
+    <table>
+        <thead><tr><th>Dossier Suwayomi</th><th>CBZ</th><th>Manga</th><th>Destination</th><th>État</th></tr></thead>
+        <tbody>
+        {% for row in downloads %}
+        <tr>
+            <td>{{ row.path }}</td>
+            <td>{{ row.cbz_count }}</td>
+            <td>{% if row.manga_id %}<a href="/manga/{{ row.manga_id }}">{{ row.manga_title }}</a>{% else %}—{% endif %}</td>
+            <td>{{ row.destination or "—" }}</td>
+            <td>
+                {% if row.status == "ready" %}Sera rangé au prochain passage
+                {% elif row.status == "waiting" %}⏳ En attente de validation
+                {% elif row.status == "ambiguous" %}⚠️ Plusieurs mangas portent ce titre
+                {% else %}Non suivi : laissé en place{% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p><small>Aucun CBZ en attente.</small></p>
+    {% endif %}
+    {% endif %}
+</article>
 
 {% if unresolved %}
 <article>

@@ -457,3 +457,35 @@ def test_validating_a_different_unit_pins_it(client):
         assert manga.reading_unit == ReadingUnit.volumes
         assert manga.reading_unit_pinned is True
         assert manga.suwayomi_review_pending is False
+
+
+def test_validating_files_the_downloads_in_the_background(client, monkeypatch):
+    from app.services import jobs, suwayomi_files
+
+    started = []
+    monkeypatch.setattr(suwayomi_files, "is_available", lambda: True)
+    monkeypatch.setattr(suwayomi_files, "download_overview", lambda session: [])
+    monkeypatch.setattr(jobs, "start_manga_filing", started.append)
+    with Session(engine) as session:
+        manga = Manga(category=Category.manga, title_en="File Me", server_folder="File Me", suwayomi_review_pending=True)
+        session.add(manga)
+        session.commit()
+        manga_id = manga.id
+
+    resp = client.post(
+        f"/suwayomi/review/{manga_id}",
+        data={"category": "pornhwa", "unit": "chapters", "folder": "File Me (custom)"},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+    assert "Rangement" in resp.headers["location"] or "Rangement" in client.get(resp.headers["location"]).text
+    assert started == [manga_id]
+    with Session(engine) as session:
+        manga = session.get(Manga, manga_id)
+        assert manga.category == Category.pornhwa
+        assert manga.server_folder == "File Me (custom)"
+
+
+def test_suwayomi_page_shows_downloads_section(client):
+    page = client.get("/suwayomi").text
+    assert "Téléchargements Suwayomi à ranger" in page
