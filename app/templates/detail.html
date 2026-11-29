@@ -7,7 +7,6 @@
 <div class="detail-toolbar">
     <a href="/" class="detail-back-link" data-discover="true" onclick="if (window.history.length > 1) { event.preventDefault(); history.back(); }">&larr; Retour</a>
     <div class="detail-toolbar-actions">
-        <button type="button" class="btn-sync" data-target="sources-modal">Sources externes</button>
         <button type="button" class="btn-sync" data-target="identify-modal">Identifier</button>
     </div>
 </div>
@@ -35,29 +34,317 @@
 </div>
 {% endif %}
 
+{% set sources_need_attention = manga.needs_manual_match or manga.anilist_needs_manual_match or manga.mangadex_needs_manual_match %}
+{% set tabs = [
+    ("suivi", "Suivi", false),
+    ("infos", "Infos", false),
+    ("suwayomi", "Suwayomi", false),
+    ("komga", "Komga", manga.komga_sync_error),
+    ("sources", "Sources externes", sources_need_attention),
+    ("rangement", "Rangement", false),
+] %}
+
 <div class="detail-grid">
     <div class="detail-cover-cell">
         {% if manga.cover_url %}<img class="detail-cover" src="{{ manga.cover_url }}" alt="">{% endif %}
     </div>
     <div class="detail-right">
-        <!-- Row 1: identity -- Type, Dossier serveur, Catégories Suwayomi, Statut. -->
-        <div class="stat-tile-grid">
-            <div class="stat-tile stat-tile-center">
-                <div class="stat-tile-label">Type</div>
-                <div class="stat-tile-center-body">
-                    <form method="post" action="/manga/{{ manga.id }}/category" class="stat-tile-form">
-                        <select name="category" onchange="this.form.requestSubmit()">
-                            <option value="manga" {{ "selected" if manga.category.value == "manga" }}>Manga</option>
-                            <option value="pornhwa" {{ "selected" if manga.category.value == "pornhwa" }}>Pornhwa</option>
-                        </select>
-                    </form>
-                    <form method="post" action="/manga/{{ manga.id }}/reading-unit" class="stat-tile-form" style="margin-top:0.4rem">
-                        <select name="unit" onchange="this.form.requestSubmit()" title="Téléchargé par chapitre ou par volume">
-                            <option value="chapters" {{ "selected" if not manga.is_volumes }}>Chapitres{% if not manga.reading_unit_pinned %} (auto){% endif %}</option>
-                            <option value="volumes" {{ "selected" if manga.is_volumes }}>Volumes{% if not manga.reading_unit_pinned %} (auto){% endif %}</option>
-                            {% if manga.reading_unit_pinned %}<option value="auto">Détection automatique</option>{% endif %}
-                        </select>
-                    </form>
+        {# One tab per function. The active tab follows the URL hash (#komga,
+           #sources, ...) so a form posted from a tab redirects back to it. #}
+        <div class="detail-tabs" role="tablist" aria-label="Fiche manga">
+            {% for key, label, warn in tabs %}
+            <a href="#{{ key }}" role="tab" id="tab-btn-{{ key }}" class="detail-tab{{ ' is-active' if loop.first }}" data-tab="{{ key }}"
+               aria-controls="tab-{{ key }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ label }}{% if warn %} <span class="detail-tab-warn" title="Action requise">⚠️</span>{% endif %}</a>
+            {% endfor %}
+        </div>
+
+        <!-- Suivi: where this manga stands (status, chapters, reading) + the global resync. -->
+        <section class="detail-tab-panel" id="tab-suivi" role="tabpanel" aria-labelledby="tab-btn-suivi" data-panel="suivi">
+            <div class="stat-tile-grid">
+                <div class="stat-tile stat-tile-center">
+                    <div class="stat-tile-label">Statut</div>
+                    <div class="stat-tile-center-body">
+                        <div class="stat-tile-value stat-tile-value-lg"><span class="badge badge-{{ manga.status.value }}">{{ manga.status.value }}</span></div>
+                    </div>
+                </div>
+                <div class="stat-tile stat-tile-center">
+                    <div class="stat-tile-label">{{ "Volumes" if manga.is_volumes else "Chapitres" }} Suwayomi</div>
+                    <div class="stat-tile-center-body">
+                        <div class="stat-tile-value stat-tile-value-xl">{{ manga.suwayomi_chapter_count if manga.suwayomi_chapter_count is not none else "?" }}</div>
+                    </div>
+                </div>
+                <div class="stat-tile stat-tile-center">
+                    <div class="stat-tile-label">{{ "Dernier volume retenu" if manga.is_volumes else "Dernier chapitre retenu" }}</div>
+                    <div class="stat-tile-center-body">
+                        <div class="stat-tile-value stat-tile-value-xl">{{ manga.authoritative_latest_chapter | int if manga.authoritative_latest_chapter is not none else "?" }}</div>
+                        {% if manga.chapters_behind %}<div class="stat-tile-sub behind-badge">en retard de {{ manga.chapters_behind | int }} {{ "volume(s)" if manga.is_volumes else "chapitre(s)" }}</div>{% endif %}
+                    </div>
+                </div>
+                {% if manga.komga_series_id %}
+                <div class="stat-tile stat-tile-center">
+                    <div class="stat-tile-label">Lu sur Komga</div>
+                    <div class="stat-tile-center-body">
+                        <div class="stat-tile-value">{{ manga.komga_books_read_count }} / {{ manga.komga_books_count }}</div>
+                        {% if manga.komga_unread_count %}<div class="stat-tile-sub">{{ manga.komga_unread_count }} non lu(s)</div>{% endif %}
+                        {% if komga_web_url %}<div class="stat-tile-sub"><a href="{{ komga_web_url }}" target="_blank" rel="noopener">Voir sur Komga ↗</a></div>{% endif %}
+                    </div>
+                </div>
+                {% endif %}
+                <div class="stat-tile stat-tile-center">
+                    <div class="stat-tile-label">Dernière synchro</div>
+                    <div class="stat-tile-center-body">
+                        <div class="stat-tile-value" style="font-size:1rem">{{ manga.last_synced_at.strftime("%Y-%m-%d %H:%M") if manga.last_synced_at else "jamais" }}</div>
+                        <form method="post" action="/manga/{{ manga.id }}/sync" style="margin-top:0.5rem">
+                            <button type="submit" class="btn-sync btn-sync-block">
+                                {% include "_sync_icon.html" %}
+                                <span>Resynchroniser (toutes les sources)</span>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Infos: the bibliographic metadata. Auteur+Artiste stacked over
+             Titres alternatifs on the left, Genres spanning that column's
+             full height on the right, description below. -->
+        <section class="detail-tab-panel" id="tab-infos" role="tabpanel" aria-labelledby="tab-btn-infos" data-panel="infos" hidden>
+            <div class="bio-grid">
+                <div class="bio-left">
+                    <div class="bio-left-top">
+                        <div class="stat-tile">
+                            <div class="stat-tile-label">Auteur</div>
+                            <div class="stat-tile-value-text stat-tile-list">
+                                {% for name in (manga.author.split(", ") if manga.author else []) %}<div>{{ name }}</div>{% endfor %}
+                                {% if not manga.author %}<div>?</div>{% endif %}
+                            </div>
+                        </div>
+                        <div class="stat-tile">
+                            <div class="stat-tile-label">Artiste</div>
+                            <div class="stat-tile-value-text stat-tile-list">
+                                {% for name in (manga.artist.split(", ") if manga.artist else []) %}<div>{{ name }}</div>{% endfor %}
+                                {% if not manga.artist %}<div>?</div>{% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="stat-tile">
+                        <div class="stat-tile-label">Titres alternatifs</div>
+                        <div class="stat-tile-value-text stat-tile-list">
+                            {% for title in manga.alt_titles %}<div>{{ title }}</div>{% endfor %}
+                            {% if not manga.alt_titles %}<div>?</div>{% endif %}
+                        </div>
+                    </div>
+                </div>
+                <div class="stat-tile bio-genres">
+                    <div class="stat-tile-label">Genres</div>
+                    <div class="stat-tile-value-text stat-tile-list">
+                        {% for genre in manga.genres %}<div>{{ genre }}</div>{% endfor %}
+                        {% if not manga.genres %}<div>?</div>{% endif %}
+                    </div>
+                </div>
+            </div>
+
+            {% if manga.description %}
+            <article class="detail-description">
+                <div class="stat-tile-label">Description</div>
+                <p>{{ manga.description }}</p>
+            </article>
+            {% endif %}
+        </section>
+
+        <!-- Suwayomi: how the download side sees this manga. -->
+        <section class="detail-tab-panel" id="tab-suwayomi" role="tabpanel" aria-labelledby="tab-btn-suwayomi" data-panel="suwayomi" hidden>
+            <div class="stat-tile-grid">
+                <div class="stat-tile stat-tile-center">
+                    <div class="stat-tile-label">Extension Suwayomi</div>
+                    <div class="stat-tile-center-body">
+                        {% if suwayomi_extension %}
+                        <div class="stat-tile-value">
+                            {% if suwayomi_extension.icon_url %}<img class="ext-icon ext-icon-sm" src="{{ suwayomi_extension.icon_url }}" alt="" onerror="this.remove()">{% endif %}
+                            <a href="/suwayomi/extensions">{{ suwayomi_extension.name }}</a>
+                        </div>
+                        <div class="stat-tile-sub">
+                            {{ suwayomi_source.display_name or suwayomi_source.name }}
+                            {% if not suwayomi_extension.is_active %}<span class="badge badge-unknown">Inactive</span>{% elif suwayomi_extension.is_obsolete %}<span class="badge badge-hiatus">Obsolète</span>{% endif %}
+                        </div>
+                        {% elif manga.suwayomi_source_id == local_source_id %}
+                        <div class="stat-tile-value">Source locale</div>
+                        {% elif manga.suwayomi_source_id %}
+                        <div class="stat-tile-value">Inconnue</div>
+                        <div class="stat-tile-sub">Source {{ manga.suwayomi_source_id }} absente de la <a href="/suwayomi/extensions">liste des extensions</a></div>
+                        {% else %}
+                        <div class="stat-tile-value">?</div>
+                        <div class="stat-tile-sub">Renseignée à la prochaine synchro Suwayomi</div>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="stat-tile stat-tile-center">
+                    <div class="stat-tile-label">Catégories Suwayomi</div>
+                    <div class="stat-tile-center-body">
+                        {% if manga.suwayomi_categories %}
+                        <div class="stat-tile-value stat-tile-value-lg manga-row-tags">
+                            {% for cat in manga.suwayomi_categories %}<span class="tag {{ cat | tag_color }}">{{ cat }}</span>{% endfor %}
+                        </div>
+                        {% else %}
+                        <div class="stat-tile-value">—</div>
+                        <div class="stat-tile-sub">Aucune catégorie</div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Komga: link to the Komga series and its sync state. -->
+        <section class="detail-tab-panel" id="tab-komga" role="tabpanel" aria-labelledby="tab-btn-komga" data-panel="komga" hidden>
+            {% include "_komga_box.html" %}
+        </section>
+
+        <!-- Sources externes: MangaUpdates / MangaDex / AniList links and,
+             when needed, the manual-match pickers. -->
+        {% set chapter_source = manga.preferred_chapter_source.value if manga.preferred_chapter_source else "mangaupdates" %}
+        <section class="detail-tab-panel" id="tab-sources" role="tabpanel" aria-labelledby="tab-btn-sources" data-panel="sources" hidden>
+            <article class="detail-sources">
+                <div class="stat-tile-label">Sources externes</div>
+                <p>
+                    <small>
+                        Pour un manga téléchargé par volume, le "dernier volume retenu" vient toujours de MangaUpdates
+                        (nombre de volumes de son "Status in Country of Origin", sinon le dernier volume sorti).
+                        MangaUpdates est la source par défaut pour le "dernier chapitre retenu" ; si elle n'a rien,
+                        MangaDex prend le relais. AniList sert uniquement à enrichir les métadonnées (couverture, titres
+                        alternatifs) — son décompte de chapitres n'est fiable que pour une série terminée, il n'est donc
+                        jamais utilisé pour ce calcul.
+                    </small>
+                </p>
+                <div class="komga-links-list">
+                    <div class="komga-link-row">
+                        <div class="komga-link-row-meta">
+                            <span class="komga-link-row-name">MangaUpdates {% if chapter_source == "mangaupdates" %}⭐{% endif %}</span>
+                            <span class="komga-link-row-chapter">Ch. {{ manga.mu_latest_chapter | int if manga.mu_latest_chapter is not none else "—" }}{% if manga.mu_latest_volume is not none %} · Vol. {{ manga.mu_latest_volume | int }}{% endif %}</span>
+                            {% if chapter_source != "mangaupdates" %}
+                            <form method="post" action="/manga/{{ manga.id }}/preferred-chapter-source" class="komga-link-row-star-form">
+                                <input type="hidden" name="source" value="mangaupdates">
+                                <button type="submit" class="outline secondary">Utiliser pour le retard</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                        <form method="post" action="/manga/{{ manga.id }}/mangaupdates-url" class="komga-link-bar">
+                            <span class="komga-link-label">MangaUpdates</span>
+                            <input type="url" name="mangaupdates_url" value="{{ manga.mangaupdates_url }}" placeholder="Lien MangaUpdates">
+                            {% if manga.mangaupdates_url %}<a href="{{ manga.mangaupdates_url }}" target="_blank" rel="noopener" class="komga-link-icon-btn" title="Voir">↗</a>{% endif %}
+                            <button type="submit" class="komga-link-icon-btn" title="Enregistrer + resynchroniser">{% include "_sync_icon.html" %}</button>
+                        </form>
+                    </div>
+                    <div class="komga-link-row">
+                        <div class="komga-link-row-meta">
+                            <span class="komga-link-row-name">MangaDex {% if chapter_source == "mangadex" %}⭐{% endif %}</span>
+                            <span class="komga-link-row-chapter">Ch. {{ manga.mangadex_latest_chapter | int if manga.mangadex_latest_chapter is not none else "—" }}</span>
+                            {% if chapter_source != "mangadex" %}
+                            <form method="post" action="/manga/{{ manga.id }}/preferred-chapter-source" class="komga-link-row-star-form">
+                                <input type="hidden" name="source" value="mangadex">
+                                <button type="submit" class="outline secondary">Utiliser pour le retard</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                        <form method="post" action="/manga/{{ manga.id }}/mangadex-url" class="komga-link-bar">
+                            <span class="komga-link-label">MangaDex</span>
+                            <input type="url" name="mangadex_url" value="{{ manga.mangadex_url or '' }}" placeholder="Lien MangaDex">
+                            {% if manga.mangadex_url %}<a href="{{ manga.mangadex_url }}" target="_blank" rel="noopener" class="komga-link-icon-btn" title="Voir">↗</a>{% endif %}
+                            <button type="submit" class="komga-link-icon-btn" title="Enregistrer + resynchroniser">{% include "_sync_icon.html" %}</button>
+                        </form>
+                    </div>
+                    <div class="komga-link-row">
+                        <div class="komga-link-row-meta">
+                            <span class="komga-link-row-name">AniList</span>
+                            <span class="komga-link-row-chapter">Ch. {{ manga.anilist_latest_chapter | int if manga.anilist_latest_chapter is not none else "—" }}</span>
+                        </div>
+                        <form method="post" action="/manga/{{ manga.id }}/anilist-url" class="komga-link-bar">
+                            <span class="komga-link-label">AniList</span>
+                            <input type="url" name="anilist_url" value="{{ manga.anilist_url or '' }}" placeholder="Lien AniList">
+                            {% if manga.anilist_url %}<a href="{{ manga.anilist_url }}" target="_blank" rel="noopener" class="komga-link-icon-btn" title="Voir">↗</a>{% endif %}
+                            <button type="submit" class="komga-link-icon-btn" title="Enregistrer + resynchroniser">{% include "_sync_icon.html" %}</button>
+                        </form>
+                    </div>
+                </div>
+            </article>
+
+            {% if manga.needs_manual_match %}
+            <article>
+                <h3>⚠️ MangaUpdates : match manuel requis</h3>
+                <p>Aucune correspondance non-ambiguë trouvée sur MangaUpdates. Choisis la bonne série :</p>
+                <form method="post" action="/manga/{{ manga.id }}/manual-match">
+                    {% for c in manga.match_candidates %}
+                    <label>
+                        <input type="radio" name="series_id" value="{{ c.series_id }}">
+                        {{ c.title }} {% if c.year %}({{ c.year }}){% endif %} — <a href="{{ c.url }}" target="_blank" rel="noopener">voir</a>
+                    </label>
+                    {% endfor %}
+                    <label>
+                        Ou saisir directement un series_id MangaUpdates (prioritaire sur le choix ci-dessus) :
+                        <input type="number" name="series_id_custom" placeholder="series_id">
+                    </label>
+                    <button type="submit">Valider ce match</button>
+                </form>
+            </article>
+            {% endif %}
+
+            {% if manga.anilist_needs_manual_match %}
+            <article>
+                <h3>⚠️ AniList : match manuel requis</h3>
+                <p>Aucune correspondance non-ambiguë trouvée sur AniList. Choisis la bonne série :</p>
+                <form method="post" action="/manga/{{ manga.id }}/anilist-manual-match">
+                    {% for c in manga.anilist_match_candidates %}
+                    <label>
+                        <input type="radio" name="anilist_id" value="{{ c.id }}">
+                        {{ c.title }} — <a href="https://anilist.co/manga/{{ c.id }}" target="_blank" rel="noopener">voir</a>
+                    </label>
+                    {% endfor %}
+                    <button type="submit">Valider ce match</button>
+                </form>
+            </article>
+            {% endif %}
+
+            {% if manga.mangadex_needs_manual_match %}
+            <article>
+                <h3>⚠️ MangaDex : match manuel requis</h3>
+                <p>Aucune correspondance non-ambiguë trouvée sur MangaDex. Choisis la bonne série :</p>
+                <form method="post" action="/manga/{{ manga.id }}/mangadex-manual-match">
+                    {% for c in manga.mangadex_match_candidates %}
+                    <label>
+                        <input type="radio" name="mangadex_id" value="{{ c.id }}">
+                        {{ c.title }} — <a href="{{ c.url }}" target="_blank" rel="noopener">voir</a>
+                    </label>
+                    {% endfor %}
+                    <button type="submit">Valider ce match</button>
+                </form>
+            </article>
+            {% endif %}
+        </section>
+
+        <!-- Rangement: how and where the files are stored. -->
+        <section class="detail-tab-panel" id="tab-rangement" role="tabpanel" aria-labelledby="tab-btn-rangement" data-panel="rangement" hidden>
+            <div class="stat-tile-grid">
+                <div class="stat-tile stat-tile-center">
+                    <div class="stat-tile-label">Type</div>
+                    <div class="stat-tile-center-body">
+                        <form method="post" action="/manga/{{ manga.id }}/category" class="stat-tile-form">
+                            <select name="category" onchange="this.form.requestSubmit()">
+                                <option value="manga" {{ "selected" if manga.category.value == "manga" }}>Manga</option>
+                                <option value="pornhwa" {{ "selected" if manga.category.value == "pornhwa" }}>Pornhwa</option>
+                            </select>
+                        </form>
+                    </div>
+                </div>
+                <div class="stat-tile stat-tile-center">
+                    <div class="stat-tile-label">Format</div>
+                    <div class="stat-tile-center-body">
+                        <form method="post" action="/manga/{{ manga.id }}/reading-unit" class="stat-tile-form">
+                            <select name="unit" onchange="this.form.requestSubmit()" title="Téléchargé par chapitre ou par volume">
+                                <option value="chapters" {{ "selected" if not manga.is_volumes }}>Chapitres{% if not manga.reading_unit_pinned %} (auto){% endif %}</option>
+                                <option value="volumes" {{ "selected" if manga.is_volumes }}>Volumes{% if not manga.reading_unit_pinned %} (auto){% endif %}</option>
+                                {% if manga.reading_unit_pinned %}<option value="auto">Détection automatique</option>{% endif %}
+                            </select>
+                        </form>
+                    </div>
                 </div>
             </div>
             <div class="stat-tile stat-tile-center">
@@ -87,254 +374,36 @@
                     {% endif %}
                 </div>
             </div>
-            {% if manga.suwayomi_categories %}
-            <div class="stat-tile stat-tile-center">
-                <div class="stat-tile-label">Catégories Suwayomi</div>
-                <div class="stat-tile-center-body">
-                    <div class="stat-tile-value stat-tile-value-lg manga-row-tags">
-                        {% for cat in manga.suwayomi_categories %}<span class="tag {{ cat | tag_color }}">{{ cat }}</span>{% endfor %}
-                    </div>
-                </div>
-            </div>
-            {% endif %}
-            <div class="stat-tile stat-tile-center">
-                <div class="stat-tile-label">Extension Suwayomi</div>
-                <div class="stat-tile-center-body">
-                    {% if suwayomi_extension %}
-                    <div class="stat-tile-value">
-                        {% if suwayomi_extension.icon_url %}<img class="ext-icon ext-icon-sm" src="{{ suwayomi_extension.icon_url }}" alt="" onerror="this.remove()">{% endif %}
-                        <a href="/suwayomi/extensions">{{ suwayomi_extension.name }}</a>
-                    </div>
-                    <div class="stat-tile-sub">
-                        {{ suwayomi_source.display_name or suwayomi_source.name }}
-                        {% if not suwayomi_extension.is_active %}<span class="badge badge-unknown">Inactive</span>{% elif suwayomi_extension.is_obsolete %}<span class="badge badge-hiatus">Obsolète</span>{% endif %}
-                    </div>
-                    {% elif manga.suwayomi_source_id == local_source_id %}
-                    <div class="stat-tile-value">Source locale</div>
-                    {% elif manga.suwayomi_source_id %}
-                    <div class="stat-tile-value">Inconnue</div>
-                    <div class="stat-tile-sub">Source {{ manga.suwayomi_source_id }} absente de la <a href="/suwayomi/extensions">liste des extensions</a></div>
-                    {% else %}
-                    <div class="stat-tile-value">?</div>
-                    <div class="stat-tile-sub">Renseignée à la prochaine synchro Suwayomi</div>
-                    {% endif %}
-                </div>
-            </div>
-            <div class="stat-tile stat-tile-center">
-                <div class="stat-tile-label">Statut</div>
-                <div class="stat-tile-center-body">
-                    <div class="stat-tile-value stat-tile-value-lg"><span class="badge badge-{{ manga.status.value }}">{{ manga.status.value }}</span></div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Row 2: chapters/reading + the resync action, bundled into the "Dernière synchro" tile. -->
-        <div class="stat-tile-grid">
-            <div class="stat-tile stat-tile-center">
-                <div class="stat-tile-label">{{ "Volumes" if manga.is_volumes else "Chapitres" }} Suwayomi</div>
-                <div class="stat-tile-center-body">
-                    <div class="stat-tile-value stat-tile-value-xl">{{ manga.suwayomi_chapter_count if manga.suwayomi_chapter_count is not none else "?" }}</div>
-                </div>
-            </div>
-            <div class="stat-tile stat-tile-center">
-                <div class="stat-tile-label">{{ "Dernier volume retenu" if manga.is_volumes else "Dernier chapitre retenu" }}</div>
-                <div class="stat-tile-center-body">
-                    <div class="stat-tile-value stat-tile-value-xl">{{ manga.authoritative_latest_chapter | int if manga.authoritative_latest_chapter is not none else "?" }}</div>
-                    {% if manga.chapters_behind %}<div class="stat-tile-sub behind-badge">en retard de {{ manga.chapters_behind | int }} {{ "volume(s)" if manga.is_volumes else "chapitre(s)" }}</div>{% endif %}
-                </div>
-            </div>
-            {% if manga.komga_series_id %}
-            <div class="stat-tile stat-tile-center">
-                <div class="stat-tile-label">Lu sur Komga</div>
-                <div class="stat-tile-center-body">
-                    <div class="stat-tile-value">{{ manga.komga_books_read_count }} / {{ manga.komga_books_count }}</div>
-                    {% if manga.komga_unread_count %}<div class="stat-tile-sub">{{ manga.komga_unread_count }} non lu(s)</div>{% endif %}
-                    {% if komga_web_url %}<div class="stat-tile-sub"><a href="{{ komga_web_url }}" target="_blank" rel="noopener">Voir sur Komga ↗</a></div>{% endif %}
-                </div>
-            </div>
-            {% endif %}
-            <div class="stat-tile stat-tile-center">
-                <div class="stat-tile-label">Dernière synchro</div>
-                <div class="stat-tile-center-body">
-                    <div class="stat-tile-value" style="font-size:1rem">{{ manga.last_synced_at.strftime("%Y-%m-%d %H:%M") if manga.last_synced_at else "jamais" }}</div>
-                    <form method="post" action="/manga/{{ manga.id }}/sync" style="margin-top:0.5rem">
-                        <button type="submit" class="btn-sync btn-sync-block">
-                            {% include "_sync_icon.html" %}
-                            <span>Resynchroniser (toutes les sources)</span>
-                        </button>
-                    </form>
-                </div>
-            </div>
-        </div>
-
-        {% include "_komga_box.html" %}
-
-        <!-- Bio row: Auteur+Artiste stacked over Titres alternatifs on the
-             left, Genres spanning that column's full height on the right. -->
-        <div class="bio-grid">
-            <div class="bio-left">
-                <div class="bio-left-top">
-                    <div class="stat-tile">
-                        <div class="stat-tile-label">Auteur</div>
-                        <div class="stat-tile-value-text stat-tile-list">
-                            {% for name in (manga.author.split(", ") if manga.author else []) %}<div>{{ name }}</div>{% endfor %}
-                            {% if not manga.author %}<div>?</div>{% endif %}
-                        </div>
-                    </div>
-                    <div class="stat-tile">
-                        <div class="stat-tile-label">Artiste</div>
-                        <div class="stat-tile-value-text stat-tile-list">
-                            {% for name in (manga.artist.split(", ") if manga.artist else []) %}<div>{{ name }}</div>{% endfor %}
-                            {% if not manga.artist %}<div>?</div>{% endif %}
-                        </div>
-                    </div>
-                </div>
-                <div class="stat-tile">
-                    <div class="stat-tile-label">Titres alternatifs</div>
-                    <div class="stat-tile-value-text stat-tile-list">
-                        {% for title in manga.alt_titles %}<div>{{ title }}</div>{% endfor %}
-                        {% if not manga.alt_titles %}<div>?</div>{% endif %}
-                    </div>
-                </div>
-            </div>
-            <div class="stat-tile bio-genres">
-                <div class="stat-tile-label">Genres</div>
-                <div class="stat-tile-value-text stat-tile-list">
-                    {% for genre in manga.genres %}<div>{{ genre }}</div>{% endfor %}
-                    {% if not manga.genres %}<div>?</div>{% endif %}
-                </div>
-            </div>
-        </div>
-
-        {% if manga.description %}
-        <article>
-            <div class="stat-tile-label">Description</div>
-            <p>{{ manga.description }}</p>
-        </article>
-        {% endif %}
+        </section>
     </div>
 </div>
 
-{% set chapter_source = manga.preferred_chapter_source.value if manga.preferred_chapter_source else "mangaupdates" %}
-<dialog id="sources-modal">
-<article>
-    <header>
-        <button aria-label="Close" rel="prev" data-target="sources-modal"></button>
-        Sources externes
-    </header>
-    <p>
-        <small>
-            Pour un manga téléchargé par volume, le "dernier volume retenu" vient toujours de MangaUpdates
-            (nombre de volumes de son "Status in Country of Origin", sinon le dernier volume sorti).
-            MangaUpdates est la source par défaut pour le "dernier chapitre retenu" ; si elle n'a rien,
-            MangaDex prend le relais. AniList sert uniquement à enrichir les métadonnées (couverture, titres
-            alternatifs) — son décompte de chapitres n'est fiable que pour une série terminée, il n'est donc
-            jamais utilisé pour ce calcul.
-        </small>
-    </p>
-    <div class="komga-links-list">
-        <div class="komga-link-row">
-            <div class="komga-link-row-meta">
-                <span class="komga-link-row-name">MangaUpdates {% if chapter_source == "mangaupdates" %}⭐{% endif %}</span>
-                <span class="komga-link-row-chapter">Ch. {{ manga.mu_latest_chapter | int if manga.mu_latest_chapter is not none else "—" }}{% if manga.mu_latest_volume is not none %} · Vol. {{ manga.mu_latest_volume | int }}{% endif %}</span>
-                {% if chapter_source != "mangaupdates" %}
-                <form method="post" action="/manga/{{ manga.id }}/preferred-chapter-source" class="komga-link-row-star-form">
-                    <input type="hidden" name="source" value="mangaupdates">
-                    <button type="submit" class="outline secondary">Utiliser pour le retard</button>
-                </form>
-                {% endif %}
-            </div>
-            <form method="post" action="/manga/{{ manga.id }}/mangaupdates-url" class="komga-link-bar">
-                <span class="komga-link-label">MangaUpdates</span>
-                <input type="url" name="mangaupdates_url" value="{{ manga.mangaupdates_url }}" placeholder="Lien MangaUpdates">
-                {% if manga.mangaupdates_url %}<a href="{{ manga.mangaupdates_url }}" target="_blank" rel="noopener" class="komga-link-icon-btn" title="Voir">↗</a>{% endif %}
-                <button type="submit" class="komga-link-icon-btn" title="Enregistrer + resynchroniser">{% include "_sync_icon.html" %}</button>
-            </form>
-        </div>
-        <div class="komga-link-row">
-            <div class="komga-link-row-meta">
-                <span class="komga-link-row-name">MangaDex {% if chapter_source == "mangadex" %}⭐{% endif %}</span>
-                <span class="komga-link-row-chapter">Ch. {{ manga.mangadex_latest_chapter | int if manga.mangadex_latest_chapter is not none else "—" }}</span>
-                {% if chapter_source != "mangadex" %}
-                <form method="post" action="/manga/{{ manga.id }}/preferred-chapter-source" class="komga-link-row-star-form">
-                    <input type="hidden" name="source" value="mangadex">
-                    <button type="submit" class="outline secondary">Utiliser pour le retard</button>
-                </form>
-                {% endif %}
-            </div>
-            <form method="post" action="/manga/{{ manga.id }}/mangadex-url" class="komga-link-bar">
-                <span class="komga-link-label">MangaDex</span>
-                <input type="url" name="mangadex_url" value="{{ manga.mangadex_url or '' }}" placeholder="Lien MangaDex">
-                {% if manga.mangadex_url %}<a href="{{ manga.mangadex_url }}" target="_blank" rel="noopener" class="komga-link-icon-btn" title="Voir">↗</a>{% endif %}
-                <button type="submit" class="komga-link-icon-btn" title="Enregistrer + resynchroniser">{% include "_sync_icon.html" %}</button>
-            </form>
-        </div>
-        <div class="komga-link-row">
-            <div class="komga-link-row-meta">
-                <span class="komga-link-row-name">AniList</span>
-                <span class="komga-link-row-chapter">Ch. {{ manga.anilist_latest_chapter | int if manga.anilist_latest_chapter is not none else "—" }}</span>
-            </div>
-            <form method="post" action="/manga/{{ manga.id }}/anilist-url" class="komga-link-bar">
-                <span class="komga-link-label">AniList</span>
-                <input type="url" name="anilist_url" value="{{ manga.anilist_url or '' }}" placeholder="Lien AniList">
-                {% if manga.anilist_url %}<a href="{{ manga.anilist_url }}" target="_blank" rel="noopener" class="komga-link-icon-btn" title="Voir">↗</a>{% endif %}
-                <button type="submit" class="komga-link-icon-btn" title="Enregistrer + resynchroniser">{% include "_sync_icon.html" %}</button>
-            </form>
-        </div>
-    </div>
-</article>
-</dialog>
+<script>
+(function () {
+    const tabs = Array.from(document.querySelectorAll(".detail-tab"));
+    const panels = Array.from(document.querySelectorAll(".detail-tab-panel"));
+    const keys = tabs.map((t) => t.dataset.tab);
 
-{% if manga.needs_manual_match %}
-<article>
-    <h3>⚠️ MangaUpdates : match manuel requis</h3>
-    <p>Aucune correspondance non-ambiguë trouvée sur MangaUpdates. Choisis la bonne série :</p>
-    <form method="post" action="/manga/{{ manga.id }}/manual-match">
-        {% for c in manga.match_candidates %}
-        <label>
-            <input type="radio" name="series_id" value="{{ c.series_id }}">
-            {{ c.title }} {% if c.year %}({{ c.year }}){% endif %} — <a href="{{ c.url }}" target="_blank" rel="noopener">voir</a>
-        </label>
-        {% endfor %}
-        <label>
-            Ou saisir directement un series_id MangaUpdates (prioritaire sur le choix ci-dessus) :
-            <input type="number" name="series_id_custom" placeholder="series_id">
-        </label>
-        <button type="submit">Valider ce match</button>
-    </form>
-</article>
-{% endif %}
+    function show(key) {
+        if (!keys.includes(key)) key = keys[0];
+        tabs.forEach((t) => {
+            const on = t.dataset.tab === key;
+            t.classList.toggle("is-active", on);
+            t.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        panels.forEach((p) => { p.hidden = p.dataset.panel !== key; });
+    }
 
-{% if manga.anilist_needs_manual_match %}
-<article>
-    <h3>⚠️ AniList : match manuel requis</h3>
-    <p>Aucune correspondance non-ambiguë trouvée sur AniList. Choisis la bonne série :</p>
-    <form method="post" action="/manga/{{ manga.id }}/anilist-manual-match">
-        {% for c in manga.anilist_match_candidates %}
-        <label>
-            <input type="radio" name="anilist_id" value="{{ c.id }}">
-            {{ c.title }} — <a href="https://anilist.co/manga/{{ c.id }}" target="_blank" rel="noopener">voir</a>
-        </label>
-        {% endfor %}
-        <button type="submit">Valider ce match</button>
-    </form>
-</article>
-{% endif %}
-
-{% if manga.mangadex_needs_manual_match %}
-<article>
-    <h3>⚠️ MangaDex : match manuel requis</h3>
-    <p>Aucune correspondance non-ambiguë trouvée sur MangaDex. Choisis la bonne série :</p>
-    <form method="post" action="/manga/{{ manga.id }}/mangadex-manual-match">
-        {% for c in manga.mangadex_match_candidates %}
-        <label>
-            <input type="radio" name="mangadex_id" value="{{ c.id }}">
-            {{ c.title }} — <a href="{{ c.url }}" target="_blank" rel="noopener">voir</a>
-        </label>
-        {% endfor %}
-        <button type="submit">Valider ce match</button>
-    </form>
-</article>
-{% endif %}
+    tabs.forEach((t) => t.addEventListener("click", (event) => {
+        event.preventDefault();
+        // replaceState, not location.hash: keeps the page from jumping
+        // and the back button from walking through every tab clicked.
+        history.replaceState(null, "", "#" + t.dataset.tab);
+        show(t.dataset.tab);
+    }));
+    window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+    show(location.hash.slice(1));
+})();
+</script>
 
 {% endblock %}
