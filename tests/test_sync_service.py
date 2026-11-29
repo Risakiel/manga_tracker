@@ -1654,3 +1654,58 @@ def test_suwayomi_chapter_names_query(monkeypatch):
         )
         assert suwayomi_client.fetch_chapter_names(7) == ["Vol.1 Ch.1", ""]
         assert b'"mangaId":7' in route.calls.last.request.content
+
+
+@respx.mock
+def test_fetch_categories_keeps_suwayomi_order_and_skips_default(monkeypatch):
+    monkeypatch.setattr(settings, "suwayomi_url", "http://suwayomi.local:4567")
+    respx.post("http://suwayomi.local:4567/api/graphql").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "data": {
+                    "categories": {
+                        "nodes": [
+                            {"id": 0, "name": "Default", "order": 0},
+                            {"id": 3, "name": "Terminé", "order": 5},
+                            {"id": 1, "name": "À suivre", "order": 1},
+                            {"id": 2, "name": "En pause", "order": 2},
+                        ]
+                    }
+                }
+            },
+        )
+    )
+
+    assert suwayomi_client.fetch_categories() == ["À suivre", "En pause", "Terminé"]
+
+
+def test_suwayomi_sync_stores_category_list_in_order(monkeypatch):
+    from app.models import SuwayomiCategory
+
+    session = _session()
+    monkeypatch.setattr(suwayomi_client, "fetch_library", lambda client=None: [])
+    monkeypatch.setattr(suwayomi_client, "fetch_categories", lambda client=None: ["À suivre", "En pause"])
+    sync_suwayomi_library(session)
+    monkeypatch.setattr(suwayomi_client, "fetch_categories", lambda client=None: ["En pause", "Abandonné"])
+    sync_suwayomi_library(session)
+
+    rows = session.exec(select(SuwayomiCategory).order_by(SuwayomiCategory.position)).all()
+    assert [r.name for r in rows] == ["En pause", "Abandonné"]
+
+
+def test_suwayomi_sync_keeps_category_list_when_fetch_fails(monkeypatch):
+    from app.models import SuwayomiCategory
+
+    session = _session()
+    monkeypatch.setattr(suwayomi_client, "fetch_library", lambda client=None: [])
+    monkeypatch.setattr(suwayomi_client, "fetch_categories", lambda client=None: ["À suivre"])
+    sync_suwayomi_library(session)
+
+    def _raise(client=None):
+        raise suwayomi_client.SuwayomiUnavailable("down")
+
+    monkeypatch.setattr(suwayomi_client, "fetch_categories", _raise)
+    sync_suwayomi_library(session)
+
+    assert [r.name for r in session.exec(select(SuwayomiCategory)).all()] == ["À suivre"]

@@ -15,7 +15,7 @@ import httpx
 from sqlmodel import Session, select
 
 from app.config import settings
-from app.models import Category, Manga, ReadingUnit, Status, SyncLog, SyncSource, SyncStatus
+from app.models import Category, Manga, ReadingUnit, Status, SuwayomiCategory, SyncLog, SyncSource, SyncStatus
 from app.services import anilist_client, komga_client, library_client, mangadex_client, mangaupdates_client, suwayomi_client
 from app.services.matching import best_match, looks_related, normalize_title
 from app.services.reading_unit import detect_unit
@@ -278,6 +278,23 @@ def sync_manga_all_sources(session: Session, manga: Manga, client: httpx.Client 
     enrich_with_anilist(session, manga, client=client)
 
 
+def _refresh_suwayomi_categories(session: Session) -> None:
+    """Best-effort: mirror Suwayomi's category list (names + order) for the
+    dashboard counters. A failure here must never block the library sync --
+    the previous list is simply kept."""
+    try:
+        names = suwayomi_client.fetch_categories()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Could not fetch Suwayomi categories: %s", exc)
+        return
+    for existing in session.exec(select(SuwayomiCategory)).all():
+        session.delete(existing)
+    session.flush()
+    for position, name in enumerate(dict.fromkeys(names)):
+        session.add(SuwayomiCategory(name=name, position=position))
+    session.commit()
+
+
 def sync_suwayomi_library(
     session: Session, progress_callback: Optional[Callable[[int, int], None]] = None
 ) -> dict:
@@ -300,6 +317,8 @@ def sync_suwayomi_library(
         session.add(SyncLog(manga_id=None, source=SyncSource.suwayomi, status=SyncStatus.error, message=str(exc)))
         session.commit()
         return {"matched": 0, "created": 0, "error": str(exc)}
+
+    _refresh_suwayomi_categories(session)
 
     mangas = session.exec(select(Manga)).all()
     by_folder = {normalize_title(m.server_folder): m for m in mangas}

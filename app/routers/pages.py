@@ -23,6 +23,7 @@ from app.models import (
     ReadingUnit,
     ScheduledJob,
     Status,
+    SuwayomiCategory,
     SuwayomiExtension,
     SuwayomiSource,
     SyncLog,
@@ -133,20 +134,26 @@ def _filtered_mangas(
 
 
 def _distinct_suwayomi_categories(session: Session) -> list[str]:
+    """Suwayomi categories in Suwayomi's own order (as stored by the last
+    Suwayomi sync), followed by any category still found on a manga but not
+    in that list (e.g. before the first sync after an upgrade), A-Z."""
+    ordered = [
+        c.name for c in session.exec(select(SuwayomiCategory).order_by(SuwayomiCategory.position)).all()
+    ]
     names: set[str] = set()
     for manga in session.exec(select(Manga)).all():
         names.update(manga.suwayomi_categories)
-    return sorted(names)
+    return ordered + sorted(names - set(ordered))
 
 
-def _compute_stats(session: Session) -> dict:
+def _compute_stats(session: Session, suwayomi_categories: list[str]) -> dict:
     all_mangas = session.exec(select(Manga)).all()
     return {
         "total": len(all_mangas),
-        "ongoing": sum(1 for m in all_mangas if m.status == Status.ongoing),
-        "complete": sum(1 for m in all_mangas if m.status == Status.complete),
-        "behind": sum(1 for m in all_mangas if (m.chapters_behind or 0) > 0),
-        "needs_match": sum(1 for m in all_mangas if m.needs_manual_match),
+        "by_category": [
+            (name, sum(1 for m in all_mangas if name in m.suwayomi_categories)) for name in suwayomi_categories
+        ],
+        "by_status": [(s.value, sum(1 for m in all_mangas if m.status == s)) for s in Status],
     }
 
 
@@ -162,12 +169,13 @@ def dashboard(
     session: Session = Depends(get_session),
 ):
     mangas = _filtered_mangas(session, category, status, q, needs_manual_match, behind, suwayomi_category)
+    suwayomi_categories = _distinct_suwayomi_categories(session)
     return templates.TemplateResponse(
         request,
         "index.html",
         {
             "mangas": mangas,
-            "stats": _compute_stats(session),
+            "stats": _compute_stats(session, suwayomi_categories),
             "filters": {
                 "category": category,
                 "status": status,
@@ -177,7 +185,7 @@ def dashboard(
                 "suwayomi_category": suwayomi_category,
             },
             "statuses": [s.value for s in Status],
-            "suwayomi_categories": _distinct_suwayomi_categories(session),
+            "suwayomi_categories": suwayomi_categories,
             "flash": request.query_params.get("flash"),
             "progress": _full_sync_progress,
             "suwayomi_progress": _suwayomi_sync_progress,
