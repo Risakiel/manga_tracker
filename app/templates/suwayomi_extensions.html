@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Extensions Suwayomi — Manga Tracker{% endblock %}
+{% block page_eyebrow %}<p class="mt-eyebrow">Configuration</p>{% endblock %}
+{% block page_title %}Extensions Suwayomi{% endblock %}
+{% block content %}
+{% set lang_names = {"fr": "Français", "en": "Anglais", "all": "Multi", "ja": "Japonais", "es": "Espagnol", "pt-BR": "Portugais (BR)", "ko": "Coréen", "zh": "Chinois", "localsourcelang": "Local"} %}
+{% set running = job.state.running %}
+<div id="ext-page"
+     {% if running %}hx-get="/suwayomi/extensions" hx-trigger="load delay:2s" hx-select="#ext-page" hx-target="#ext-page" hx-swap="outerHTML"{% endif %}>
+
+<p>
+    Les extensions installées dans Suwayomi et leurs sources, enregistrées en base et rafraîchies par la tâche
+    « 🧩 Extensions Suwayomi » (<a href="/jobs">Planification de tâches</a>). Une extension désinstallée de Suwayomi
+    n'est jamais supprimée ici : elle passe simplement en <em>inactive</em> pour garder son historique, et redevient
+    active si tu la réinstalles.
+</p>
+
+<div class="ext-toolbar">
+    <form method="post" action="/suwayomi/extensions/sync">
+        <button type="submit" class="btn-sync" {{ "disabled" if running or not job.is_available() }}>{% include "_sync_icon.html" %}<span>{{ "Mise à jour en cours…" if running else "Mettre à jour maintenant" }}</span></button>
+    </form>
+    <small>
+        {% if record and record.last_finished_at %}
+        Dernière mise à jour : {{ "✅" if record.last_status == "success" else "❌" }} {{ record.last_finished_at | localtime }} — {{ record.last_message }}
+        {% else %}
+        Jamais mise à jour.
+        {% endif %}
+        {% if next_run %}<br>Prochaine : {{ next_run | localtime }}{% endif %}
+        {% if not job.is_available() %}<br>Indisponible ({{ job.unavailable_reason }}){% endif %}
+    </small>
+</div>
+
+<p><strong>{{ active_count }}</strong> extension(s) active(s){% if inactive_count %}, <strong>{{ inactive_count }}</strong> inactive(s){% endif %}.</p>
+
+{% if extensions %}
+<table class="ext-table">
+    <thead>
+        <tr>
+            <th></th>
+            <th>Extension</th>
+            <th>Langue</th>
+            <th>Version</th>
+            <th>Source(s)</th>
+            <th>État</th>
+            <th>Vue la 1<sup>re</sup> fois</th>
+            <th>Vue la dernière fois</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for ext in extensions %}
+    <tr class="{{ '' if ext.is_active else 'ext-inactive' }}">
+        <td>{% if ext.icon_url %}<img class="ext-icon" src="{{ ext.icon_url }}" alt="" loading="lazy" onerror="this.remove()">{% endif %}</td>
+        <td>
+            <strong>{{ ext.name }}</strong>
+            {% if ext.is_nsfw %}<span class="badge badge-nsfw">18+</span>{% endif %}
+            {% if ext.is_obsolete %}<span class="badge badge-hiatus">Obsolète</span>{% endif %}
+            {% if ext.has_update %}<span class="badge badge-ongoing">Mise à jour dispo</span>{% endif %}
+            <br><small><code>{{ ext.pkg_name }}</code></small>
+        </td>
+        <td>{{ lang_names.get(ext.lang, ext.lang | upper) }}</td>
+        <td>{{ ext.version_name }}</td>
+        <td>
+            {% for src in sources_by_pkg.get(ext.pkg_name, []) %}
+            <div class="{{ '' if src.is_active else 'ext-inactive' }}">
+                {{ src.display_name or src.name }}
+                {% if not src.is_active %}<small>(inactive depuis le {{ src.deactivated_at | localtime("%d/%m/%Y") }})</small>{% endif %}
+                <br><small>ID {{ src.source_id }}</small>
+            </div>
+            {% else %}
+            <small>—</small>
+            {% endfor %}
+        </td>
+        <td>
+            {% if ext.is_active %}
+            <span class="badge badge-complete">Active</span>
+            {% else %}
+            <span class="badge badge-unknown">Inactive</span><br>
+            <small>depuis le {{ ext.deactivated_at | localtime }}</small>
+            {% endif %}
+        </td>
+        <td><small>{{ ext.first_seen_at | localtime }}</small></td>
+        <td><small>{{ ext.last_seen_at | localtime }}</small></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<article>Aucune extension enregistrée pour l'instant. Lance une mise à jour pour récupérer la liste depuis Suwayomi.</article>
+{% endif %}
+
+</div>
+{% endblock %}

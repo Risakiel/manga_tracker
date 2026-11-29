@@ -293,3 +293,56 @@ class ScheduledJob(SQLModel, table=True):
     last_finished_at: Optional[datetime] = None
     last_status: str = ""
     last_message: str = Field(default="", sa_column=Column(Text))
+
+
+class SuwayomiExtension(SQLModel, table=True):
+    """An extension installed in Suwayomi, mirrored by the daily
+    "suwayomi_extensions_sync" job. Never deleted: when an extension is
+    uninstalled from Suwayomi its row is only flagged inactive
+    (is_active=False, deactivated_at set) so its history -- and the folder
+    mapping built on top of it later -- isn't lost. Reinstalling it flips
+    the same row back to active."""
+
+    __tablename__ = "suwayomi_extension"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    # Suwayomi's stable identifier, e.g. "eu.kanade.tachiyomi.extension.fr.animesama".
+    pkg_name: str = Field(index=True, unique=True)
+    name: str = ""
+    lang: str = ""
+    version_name: str = ""
+    version_code: Optional[int] = None
+    is_nsfw: bool = False
+    is_obsolete: bool = False
+    has_update: bool = False
+    icon_url: Optional[str] = None
+
+    is_active: bool = Field(default=True, index=True)
+    first_seen_at: datetime = Field(default_factory=utcnow)
+    last_seen_at: datetime = Field(default_factory=utcnow)
+    deactivated_at: Optional[datetime] = None
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class SuwayomiSource(SQLModel, table=True):
+    """One source provided by a Suwayomi extension (most extensions have a
+    single source, multi-language ones have several). Same soft-delete
+    rule as SuwayomiExtension: a source that disappears from Suwayomi is
+    flagged inactive, never removed."""
+
+    __tablename__ = "suwayomi_source"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    # Suwayomi's source id is a 64-bit "LongString" -- stored as text.
+    source_id: str = Field(index=True, unique=True)
+    extension_pkg_name: str = Field(index=True)
+    name: str = ""
+    display_name: str = ""
+    lang: str = ""
+    is_nsfw: bool = False
+
+    is_active: bool = Field(default=True, index=True)
+    first_seen_at: datetime = Field(default_factory=utcnow)
+    last_seen_at: datetime = Field(default_factory=utcnow)
+    deactivated_at: Optional[datetime] = None
+    updated_at: datetime = Field(default_factory=utcnow)
