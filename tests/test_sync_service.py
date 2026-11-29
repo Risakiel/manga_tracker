@@ -1565,3 +1565,92 @@ def test_mangaupdates_sync_falls_back_to_latest_release_volume_for_volume_mangas
     assert manga.mu_latest_chapter == 81
     assert manga.mu_latest_volume == 20
     assert manga.authoritative_latest_chapter == 20
+
+
+@respx.mock
+def test_suwayomi_sync_flags_new_mangas_for_review_and_detects_volumes(monkeypatch):
+    session = _session()
+    monkeypatch.setattr(
+        suwayomi_client,
+        "fetch_library",
+        lambda client=None: [suwayomi_client.SuwayomiManga(id=20, title="Volume Title", download_count=3)],
+    )
+    calls = []
+
+    def _names(manga_id, client=None):
+        calls.append(manga_id)
+        return ["Tome 1", "Tome 2", "Tome 3"]
+
+    monkeypatch.setattr(suwayomi_client, "fetch_chapter_names", _names)
+    respx.post("https://api.mangaupdates.com/v1/series/search").mock(
+        return_value=httpx.Response(200, json={"results": []})
+    )
+
+    sync_suwayomi_library(session)
+
+    manga = session.exec(select(Manga)).one()
+    assert manga.suwayomi_review_pending is True
+    assert manga.reading_unit == ReadingUnit.volumes
+    assert manga.reading_unit_detected_by == "suwayomi"
+    assert not manga.reading_unit_pinned
+    assert calls == [20]
+
+    # Nothing new downloaded: no extra Suwayomi call on the next sync.
+    sync_suwayomi_library(session)
+    assert calls == [20]
+
+
+def test_suwayomi_sync_redetects_unit_on_new_downloads_but_never_overrides_a_pinned_one(monkeypatch):
+    session = _session()
+    session.add(
+        Manga(
+            category=Category.manga,
+            title_en="Chapter Title",
+            server_folder="Chapter Title",
+            suwayomi_chapter_count=2,
+            reading_unit=ReadingUnit.volumes,
+            reading_unit_detected_by="komga",
+        )
+    )
+    session.add(
+        Manga(
+            category=Category.manga,
+            title_en="Pinned Title",
+            server_folder="Pinned Title",
+            reading_unit=ReadingUnit.volumes,
+            reading_unit_pinned=True,
+        )
+    )
+    session.commit()
+    monkeypatch.setattr(
+        suwayomi_client,
+        "fetch_library",
+        lambda client=None: [
+            suwayomi_client.SuwayomiManga(id=30, title="Chapter Title", download_count=2),
+            suwayomi_client.SuwayomiManga(id=31, title="Pinned Title", download_count=8),
+        ],
+    )
+    monkeypatch.setattr(
+        suwayomi_client, "fetch_chapter_names", lambda manga_id, client=None: ["Chapter 1", "Chapter 2"]
+    )
+
+    sync_suwayomi_library(session)
+
+    mangas = {m.title_en: m for m in session.exec(select(Manga)).all()}
+    # Komga's guess is replaced by Suwayomi's, even with no new download.
+    assert mangas["Chapter Title"].reading_unit == ReadingUnit.chapters
+    assert mangas["Chapter Title"].reading_unit_detected_by == "suwayomi"
+    assert mangas["Chapter Title"].suwayomi_review_pending is None
+    assert mangas["Pinned Title"].reading_unit == ReadingUnit.volumes
+
+
+def test_suwayomi_chapter_names_query(monkeypatch):
+    monkeypatch.setattr(settings, "suwayomi_url", "http://suwayomi.local")
+    with respx.mock:
+        route = respx.post("http://suwayomi.local/api/graphql").mock(
+            return_value=httpx.Response(
+                200, json={"data": {"chapters": {"nodes": [{"name": "Vol.1 Ch.1"}, {"name": None}]}}}
+            )
+        )
+        assert suwayomi_client.fetch_chapter_names(7) == ["Vol.1 Ch.1", ""]
+        assert b'"mangaId":7' in route.calls.last.request.content

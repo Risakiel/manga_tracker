@@ -407,3 +407,53 @@ def test_reading_unit_can_be_pinned_by_hand_and_handed_back_to_detection(client)
         assert manga.reading_unit is None
         assert manga.reading_unit_pinned is False
     assert "Dernier chapitre retenu" in client.get(f"/manga/{manga_id}").text
+
+
+def test_suwayomi_page_lists_mangas_to_review_and_validating_them(client, monkeypatch):
+    from app.models import ReadingUnit
+
+    with Session(engine) as session:
+        manga = Manga(
+            category=Category.pornhwa,
+            title_en="Review Me",
+            server_folder="Review Me",
+            suwayomi_manga_id=99,
+            suwayomi_review_pending=True,
+            reading_unit=ReadingUnit.chapters,
+        )
+        session.add(manga)
+        session.commit()
+        manga_id = manga.id
+
+    page = client.get("/suwayomi").text
+    assert "À valider (1)" in page
+    assert "Review Me" in page
+
+    resp = client.post(
+        f"/suwayomi/review/{manga_id}", data={"category": "manga", "unit": "chapters"}, follow_redirects=False
+    )
+    assert resp.status_code == 303
+    with Session(engine) as session:
+        manga = session.get(Manga, manga_id)
+        assert manga.category == Category.manga
+        assert manga.suwayomi_review_pending is False
+        # Same unit as detected: stays automatic.
+        assert not manga.reading_unit_pinned
+    assert "À valider" not in client.get("/suwayomi").text
+
+
+def test_validating_a_different_unit_pins_it(client):
+    from app.models import ReadingUnit
+
+    with Session(engine) as session:
+        manga = Manga(category=Category.manga, title_en="Pin Me", server_folder="Pin Me", suwayomi_review_pending=True)
+        session.add(manga)
+        session.commit()
+        manga_id = manga.id
+
+    client.post(f"/suwayomi/review/{manga_id}", data={"category": "manga", "unit": "volumes"}, follow_redirects=False)
+    with Session(engine) as session:
+        manga = session.get(Manga, manga_id)
+        assert manga.reading_unit == ReadingUnit.volumes
+        assert manga.reading_unit_pinned is True
+        assert manga.suwayomi_review_pending is False
