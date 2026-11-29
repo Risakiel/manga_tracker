@@ -525,3 +525,27 @@ def test_dashboard_counters_per_category_and_status(client):
 
     resp = client.get("/?suwayomi_category=%C3%80%20suivre")
     assert "Counter 0" in resp.text and "Counter 1" in resp.text and "Counter 2" not in resp.text
+
+
+def test_dashboard_has_list_and_grid_views(client):
+    with Session(engine) as session:
+        session.add(
+            Manga(
+                category=Category.manga,
+                title_en="Grid Manga",
+                server_folder="Grid Manga",
+                status=Status.ongoing,
+            )
+        )
+        session.commit()
+
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert 'data-view="list"' in resp.text
+    assert 'data-view="grid"' in resp.text
+    assert 'class="manga-grid"' in resp.text
+    assert 'class="manga-card ' in resp.text
+
+    partial = client.get("/partials/mangas-table?status=ongoing")
+    assert 'class="manga-grid"' in partial.text
+    assert "Grid Manga" in partial.text

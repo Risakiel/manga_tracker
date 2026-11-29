@@ -1325,3 +1325,167 @@ body {
     margin-right: 0.3rem;
 }
 .ext-count { text-align: center; font-size: 1.1rem; }
+
+/* ---------- Dashboard: List / Grid view switch ----------
+   Both views are rendered by _mangas_table.html; the attribute set on
+   <html> by the switch in index.html decides which one is visible. */
+.mt-topbar .view-switch {
+    flex: none;
+    margin-left: auto;
+}
+
+.view-switch {
+    display: inline-flex;
+    gap: 0.25rem;
+    padding: 0.2rem;
+    background: var(--secondary-background-color);
+    border: 1px solid var(--surface-border-color);
+    border-radius: 0.6rem;
+}
+
+.view-switch-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0.3rem 0.7rem;
+    width: auto;
+    font-size: 0.82rem;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 0.45rem;
+    color: var(--muted-text-color);
+    cursor: pointer;
+}
+
+.view-switch-btn:hover {
+    color: var(--text-color);
+    background: transparent;
+    border-color: var(--surface-border-color);
+}
+
+.view-switch-btn.active {
+    color: var(--text-color);
+    background: rgba(var(--primary-rgb), 0.25);
+    border-color: var(--primary-color);
+}
+
+.manga-grid {
+    display: none;
+}
+
+html[data-manga-view="grid"] .manga-list-header,
+html[data-manga-view="grid"] .manga-list {
+    display: none;
+}
+
+html[data-manga-view="grid"] .manga-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    gap: 1rem;
+}
+
+.manga-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+    color: var(--text-color);
+    text-decoration: none;
+}
+
+.manga-card-cover {
+    position: relative;
+    aspect-ratio: 2 / 3;
+    border-radius: 0.6rem;
+    overflow: hidden;
+    background: var(--tertiary-background-color);
+    border: 1px solid var(--surface-border-color);
+    box-shadow: 0 12px 26px rgba(0, 0, 0, 0.3);
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.manga-card:hover .manga-card-cover {
+    border-color: var(--primary-color);
+    transform: translateY(-2px);
+}
+
+.manga-card-needs-match .manga-card-cover {
+    outline: 2px solid #dc2626;
+    outline-offset: -2px;
+}
+
+.manga-card-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.manga-card-nocover {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2rem;
+    opacity: 0.4;
+}
+
+/* Badges sit on the cover: the tinted .tag/.badge colors are translucent,
+   so each one gets a dark pill behind it to stay readable on any image. */
+.manga-card-badges {
+    position: absolute;
+    left: 0.35rem;
+    right: 0.35rem;
+    bottom: 0.35rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.manga-card-pill {
+    display: inline-flex;
+    border-radius: 999px;
+    background: rgba(11, 13, 18, 0.85);
+    backdrop-filter: blur(2px);
+}
+
+.manga-card-pill .tag,
+.manga-card-pill .badge {
+    font-size: 0.7rem;
+    padding: 0.1rem 0.45rem;
+}
+
+.manga-card-behind {
+    position: absolute;
+    top: 0.35rem;
+    right: 0.35rem;
+    min-width: 1.6rem;
+    padding: 0.1rem 0.4rem;
+    border-radius: 999px;
+    background: var(--primary-color);
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-align: center;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.manga-card-title {
+    font-weight: 600;
+    font-size: 0.85rem;
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+@media (max-width: 640px) {
+    .view-switch-btn span { display: none; }
+    html[data-manga-view="grid"] .manga-grid {
+        grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+        gap: 0.75rem;
+    }
+}

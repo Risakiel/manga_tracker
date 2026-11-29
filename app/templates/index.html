@@ -1,6 +1,44 @@
 {% extends "base.html" %}
 {% block title %}Tableau de bord — Manga Tracker{% endblock %}
 {% block page_title %}Tableau de bord{% endblock %}
+{% block topbar_actions %}
+<div class="view-switch" aria-label="Affichage">
+    <button type="button" class="view-switch-btn" data-view="list" title="Vue liste" aria-label="Vue liste">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>
+        <span>Liste</span>
+    </button>
+    <button type="button" class="view-switch-btn" data-view="grid" title="Vue grille" aria-label="Vue grille">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        <span>Grille</span>
+    </button>
+</div>
+<script>
+/* The choice is kept in localStorage and applied as an attribute on <html>,
+   so CSS shows either the list or the grid. Both are in the HTML (also in
+   the htmx-refreshed partial), so switching needs no request. */
+(function () {
+    var KEY = "mt-dashboard-view";
+    function apply(view) {
+        if (view !== "grid") view = "list";
+        document.documentElement.setAttribute("data-manga-view", view);
+        document.querySelectorAll(".view-switch-btn").forEach(function (b) {
+            var on = b.dataset.view === view;
+            b.classList.toggle("active", on);
+            b.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+    }
+    var saved = null;
+    try { saved = localStorage.getItem(KEY); } catch (e) {}
+    apply(saved);
+    document.querySelectorAll(".view-switch-btn").forEach(function (b) {
+        b.addEventListener("click", function () {
+            try { localStorage.setItem(KEY, b.dataset.view); } catch (e) {}
+            apply(b.dataset.view);
+        });
+    });
+})();
+</script>
+{% endblock %}
 {% block content %}
 
 {% set no_filter = not (filters.status or filters.suwayomi_category or filters.needs_manual_match == "true" or filters.behind == "true") %}
