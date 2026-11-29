@@ -31,6 +31,7 @@ from app.models import (
 )
 from app.services import jobs, scheduler
 from app.services import anilist_client, komga_client, library_client, mangadex_client, mangaupdates_client
+from app.services import suwayomi_client
 from app.services.excel_importer import import_excel
 from app.services import suwayomi_files
 from app.services.suwayomi_extensions import LOCAL_SOURCE_ID, resolve_source
@@ -225,6 +226,9 @@ def manga_detail(request: Request, manga_id: int, session: Session = Depends(get
             ),
             "komga_web_url": (
                 komga_client.series_web_url(manga.komga_series_id) if manga.komga_series_id else None
+            ),
+            "suwayomi_web_url": (
+                suwayomi_client.manga_web_url(manga.suwayomi_manga_id) if manga.suwayomi_manga_id else None
             ),
         },
     )

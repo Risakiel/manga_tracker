@@ -136,6 +136,16 @@
                     {% endif %}
                 </dd>
             </dl>
+
+            <dl class="komga-info detail-block-footer">
+                <dt>ID Suwayomi</dt>
+                <dd>
+                    {% if manga.suwayomi_manga_id %}
+                    <code>{{ manga.suwayomi_manga_id }}</code>
+                    {% if suwayomi_web_url %}<a href="{{ suwayomi_web_url }}" target="_blank" rel="noopener">Ouvrir dans Suwayomi ↗</a>{% endif %}
+                    {% else %}<span class="komga-muted">pas encore lié à Suwayomi</span>{% endif %}
+                </dd>
+            </dl>
         </article>
 
         <!-- Komga: link to the Komga series, reading progress and sync state. -->

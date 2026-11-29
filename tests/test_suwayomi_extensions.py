@@ -285,3 +285,32 @@ def test_suwayomi_source_column_added_to_existing_manga_table(monkeypatch, tmp_p
     assert "suwayomi_source_id" in {c["name"] for c in inspect(engine).get_columns("manga")}
     with engine.connect() as conn:
         assert conn.execute(text("SELECT title_en, suwayomi_source_id FROM manga")).one() == ("Old", None)
+
+
+def test_detail_page_shows_suwayomi_manga_id(db, monkeypatch):
+    from app.config import settings
+    from app.models import Category, Manga
+
+    monkeypatch.setattr(settings, "suwayomi_url", "http://suwayomi.local/")
+    linked = Manga(category=Category.manga, title_en="Linked", server_folder="Linked", suwayomi_manga_id=4242)
+    unlinked = Manga(category=Category.manga, title_en="Unlinked", server_folder="Unlinked")
+    db.add(linked)
+    db.add(unlinked)
+    db.commit()
+
+    def _override():
+        yield db
+
+    previous = app.dependency_overrides.get(get_session)
+    app.dependency_overrides[get_session] = _override
+    try:
+        with TestClient(app) as client:
+            text_ = client.get(f"/manga/{linked.id}").text
+            assert "<dt>ID Suwayomi</dt>" in text_ and "<code>4242</code>" in text_
+            assert 'href="http://suwayomi.local/manga/4242"' in text_
+            assert "pas encore lié à Suwayomi" in client.get(f"/manga/{unlinked.id}").text
+    finally:
+        if previous is None:
+            app.dependency_overrides.pop(get_session, None)
+        else:
+            app.dependency_overrides[get_session] = previous

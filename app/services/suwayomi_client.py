@@ -254,3 +254,11 @@ def fetch_chapter_names(manga_id: int, client: Optional[httpx.Client] = None) ->
     finally:
         if owns_client:
             client.close()
+
+
+def manga_web_url(manga_id: int) -> str | None:
+    """Link to this manga's page in the Suwayomi web UI, or None when no
+    Suwayomi URL is configured."""
+    if not settings.suwayomi_url:
+        return None
+    return f"{settings.suwayomi_url.rstrip('/')}/manga/{manga_id}"

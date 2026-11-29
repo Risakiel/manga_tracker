@@ -449,6 +449,19 @@ body {
     justify-content: flex-start;
 }
 
+/* Suwayomi categories as big as the extension name next to them. */
+.detail-block .manga-row-tags .tag {
+    font-size: 1.3rem;
+    font-weight: 700;
+    padding: 0.2rem 0.8rem;
+}
+
+.detail-block-footer {
+    margin: 1rem 0 0;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--surface-border-color);
+}
+
 .detail-block-subtitle {
     font-size: 1.3rem;
     font-weight: 700;
