@@ -32,6 +32,7 @@ from app.models import (
 from app.services import jobs, scheduler
 from app.services import anilist_client, komga_client, library_client, mangadex_client, mangaupdates_client
 from app.services.excel_importer import import_excel
+from app.services.suwayomi_extensions import LOCAL_SOURCE_ID, resolve_source
 from app.services.sync_service import (
     apply_identify,
     apply_mangaupdates_counts,
@@ -203,11 +204,15 @@ def manga_detail(request: Request, manga_id: int, session: Session = Depends(get
     if manga is None:
         return HTMLResponse("Manga introuvable", status_code=404)
     folder_options = library_client.list_folders(manga.category)
+    suwayomi_source, suwayomi_extension = resolve_source(session, manga.suwayomi_source_id)
     return templates.TemplateResponse(
         request,
         "detail.html",
         {
             "manga": manga,
+            "suwayomi_source": suwayomi_source,
+            "suwayomi_extension": suwayomi_extension,
+            "local_source_id": LOCAL_SOURCE_ID,
             "library_mounted": library_client.is_mounted(),
             "library_root": str(settings.library_root),
             "folder_options": folder_options,
@@ -503,11 +508,19 @@ def suwayomi_extensions_page(request: Request, session: Session = Depends(get_se
     sources_by_pkg: dict[str, list[SuwayomiSource]] = {}
     for src in session.exec(select(SuwayomiSource).order_by(SuwayomiSource.is_active.desc(), SuwayomiSource.name)).all():
         sources_by_pkg.setdefault(src.extension_pkg_name, []).append(src)
+    manga_counts = dict(
+        session.exec(
+            select(Manga.suwayomi_source_id, func.count(Manga.id))
+            .where(Manga.suwayomi_source_id != None)  # noqa: E711
+            .group_by(Manga.suwayomi_source_id)
+        ).all()
+    )
     job = jobs.get("suwayomi_extensions_sync")
     return templates.TemplateResponse(
         request,
         "suwayomi_extensions.html",
         {
+            "manga_counts": manga_counts,
             "extensions": extensions,
             "sources_by_pkg": sources_by_pkg,
             "active_count": sum(1 for e in extensions if e.is_active),

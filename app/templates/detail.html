@@ -98,6 +98,29 @@
             </div>
             {% endif %}
             <div class="stat-tile stat-tile-center">
+                <div class="stat-tile-label">Extension Suwayomi</div>
+                <div class="stat-tile-center-body">
+                    {% if suwayomi_extension %}
+                    <div class="stat-tile-value">
+                        {% if suwayomi_extension.icon_url %}<img class="ext-icon ext-icon-sm" src="{{ suwayomi_extension.icon_url }}" alt="" onerror="this.remove()">{% endif %}
+                        <a href="/suwayomi/extensions">{{ suwayomi_extension.name }}</a>
+                    </div>
+                    <div class="stat-tile-sub">
+                        {{ suwayomi_source.display_name or suwayomi_source.name }}
+                        {% if not suwayomi_extension.is_active %}<span class="badge badge-unknown">Inactive</span>{% elif suwayomi_extension.is_obsolete %}<span class="badge badge-hiatus">Obsolète</span>{% endif %}
+                    </div>
+                    {% elif manga.suwayomi_source_id == local_source_id %}
+                    <div class="stat-tile-value">Source locale</div>
+                    {% elif manga.suwayomi_source_id %}
+                    <div class="stat-tile-value">Inconnue</div>
+                    <div class="stat-tile-sub">Source {{ manga.suwayomi_source_id }} absente de la <a href="/suwayomi/extensions">liste des extensions</a></div>
+                    {% else %}
+                    <div class="stat-tile-value">?</div>
+                    <div class="stat-tile-sub">Renseignée à la prochaine synchro Suwayomi</div>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="stat-tile stat-tile-center">
                 <div class="stat-tile-label">Statut</div>
                 <div class="stat-tile-center-body">
                     <div class="stat-tile-value stat-tile-value-lg"><span class="badge badge-{{ manga.status.value }}">{{ manga.status.value }}</span></div>

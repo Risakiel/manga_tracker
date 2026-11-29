@@ -297,6 +297,8 @@ def sync_suwayomi_library(
                 manga.suwayomi_manga_id = entry.id
                 manga.suwayomi_chapter_count = entry.download_count
                 manga.suwayomi_categories = entry.categories
+                if entry.source_id is not None:
+                    manga.suwayomi_source_id = entry.source_id
                 manga.updated_at = datetime.now(timezone.utc)
                 session.add(manga)
                 session.commit()
@@ -311,6 +313,7 @@ def sync_suwayomi_library(
                     mangaupdates_url="",
                     suwayomi_manga_id=entry.id,
                     suwayomi_chapter_count=entry.download_count,
+                    suwayomi_source_id=entry.source_id,
                     cover_url=entry.thumbnail_url or "",
                     author=entry.author or "",
                     artist=entry.artist or "",

@@ -26,6 +26,7 @@ query LibraryMangas($after: Cursor) {
       status
       genre
       thumbnailUrl
+      sourceId
       downloadCount
       chapters { totalCount }
       categories { nodes { name } }
@@ -54,6 +55,7 @@ class SuwayomiManga:
     download_count: int = 0
     chapter_total_count: int = 0
     categories: list[str] = field(default_factory=list)
+    source_id: Optional[str] = None
 
     @property
     def looks_adult(self) -> bool:
@@ -110,6 +112,7 @@ def fetch_library(client: Optional[httpx.Client] = None) -> list[SuwayomiManga]:
                         download_count=node.get("downloadCount") or 0,
                         chapter_total_count=(node.get("chapters") or {}).get("totalCount", 0),
                         categories=[c["name"] for c in (node.get("categories") or {}).get("nodes", [])],
+                        source_id=str(node["sourceId"]) if node.get("sourceId") is not None else None,
                     )
                 )
             page_info = connection["pageInfo"]

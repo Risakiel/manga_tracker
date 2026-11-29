@@ -64,7 +64,7 @@
             <div class="{{ '' if src.is_active else 'ext-inactive' }}">
                 {{ src.display_name or src.name }}
                 {% if not src.is_active %}<small>(inactive depuis le {{ src.deactivated_at | localtime("%d/%m/%Y") }})</small>{% endif %}
-                <br><small>ID {{ src.source_id }}</small>
+                <br><small>ID {{ src.source_id }} · {{ manga_counts.get(src.source_id, 0) }} manga(s)</small>
             </div>
             {% else %}
             <small>—</small>

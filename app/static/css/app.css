@@ -1220,3 +1220,9 @@ body {
 }
 .ext-inactive { opacity: 0.5; }
 .badge-nsfw { background: #dc262633; color: #f87171; }
+.ext-icon-sm {
+    width: 22px;
+    height: 22px;
+    vertical-align: middle;
+    margin-right: 0.3rem;
+}
