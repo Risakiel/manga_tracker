@@ -41,6 +41,7 @@
             <th>Langue</th>
             <th>Version</th>
             <th>Source(s)</th>
+            <th>Mangas</th>
             <th>État</th>
             <th>Vue la 1<sup>re</sup> fois</th>
             <th>Vue la dernière fois</th>
@@ -64,12 +65,15 @@
             <div class="{{ '' if src.is_active else 'ext-inactive' }}">
                 {{ src.display_name or src.name }}
                 {% if not src.is_active %}<small>(inactive depuis le {{ src.deactivated_at | localtime("%d/%m/%Y") }})</small>{% endif %}
-                <br><small>ID {{ src.source_id }} · {{ manga_counts.get(src.source_id, 0) }} manga(s)</small>
+                <br><small>ID {{ src.source_id }}</small>
             </div>
             {% else %}
             <small>—</small>
             {% endfor %}
         </td>
+        {% set ext_count = namespace(n=0) %}
+        {% for src in sources_by_pkg.get(ext.pkg_name, []) %}{% set ext_count.n = ext_count.n + manga_counts.get(src.source_id, 0) %}{% endfor %}
+        <td class="ext-count">{% if ext_count.n %}<strong>{{ ext_count.n }}</strong>{% else %}<small>0</small>{% endif %}</td>
         <td>
             {% if ext.is_active %}
             <span class="badge badge-complete">Active</span>

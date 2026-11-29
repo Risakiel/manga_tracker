@@ -265,7 +265,7 @@ def test_detail_page_shows_extension(db):
             text_ = client.get(f"/manga/{manga.id}").text
             assert "Extension Suwayomi" in text_ and "Ortega Scans" in text_
             assert "absente de la" in client.get(f"/manga/{unknown.id}").text
-            assert "1 manga(s)" in client.get("/suwayomi/extensions").text
+            assert '<td class="ext-count"><strong>1</strong></td>' in client.get("/suwayomi/extensions").text
     finally:
         if previous is None:
             app.dependency_overrides.pop(get_session, None)
