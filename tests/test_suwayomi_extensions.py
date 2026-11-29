@@ -263,7 +263,7 @@ def test_detail_page_shows_extension(db):
     try:
         with TestClient(app) as client:
             text_ = client.get(f"/manga/{manga.id}").text
-            assert "Extension Suwayomi" in text_ and "Ortega Scans" in text_
+            assert "<dt>Extension</dt>" in text_ and "Ortega Scans" in text_
             assert "absente de la" in client.get(f"/manga/{unknown.id}").text
             assert '<td class="ext-count"><strong>1</strong></td>' in client.get("/suwayomi/extensions").text
     finally:
