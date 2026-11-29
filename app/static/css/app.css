@@ -442,6 +442,11 @@ body {
    MangaUpdates, Description) -- same look as the Komga box. */
 .detail-block {
     margin: 0;
+    min-width: 0;
+}
+
+.detail-block .manga-row-tags {
+    justify-content: flex-start;
 }
 
 .detail-block-subtitle {
@@ -502,11 +507,20 @@ body {
     align-self: center;
 }
 
+/* 2x2 grid of big blocks: Suwayomi | Komga on top, MangaUpdates |
+   Description below. Blocks in the same row stretch to the same height. */
 .detail-right {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1.5rem;
+    align-items: stretch;
     min-width: 0;
+}
+
+@media (max-width: 1200px) {
+    .detail-right {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 .detail-right .stat-tile-grid {
