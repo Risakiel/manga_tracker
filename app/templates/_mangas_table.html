@@ -57,3 +57,22 @@
 <p>Aucun manga ne correspond à ces filtres.</p>
 {% endfor %}
 </div>
+<div class="manga-grid" id="mangas-grid">
+{% for manga in mangas %}
+<a class="manga-card {{ 'manga-card-needs-match' if manga.needs_manual_match }}" href="/manga/{{ manga.id }}" title="{{ manga.title_en }}">
+    <div class="manga-card-cover">
+        {% if manga.cover_url %}<img src="{{ manga.cover_url }}" alt="" loading="lazy">{% else %}<span class="manga-card-nocover">📖</span>{% endif %}
+        {% if manga.chapters_behind %}<span class="manga-card-behind" title="{{ manga.chapters_behind | int }} de retard">{{ manga.chapters_behind | int }}</span>{% endif %}
+        <div class="manga-card-badges">
+            {% for cat in manga.suwayomi_categories %}<span class="manga-card-pill"><span class="tag {{ cat | tag_color }}">{{ cat }}</span></span>{% endfor %}
+            <span class="manga-card-pill"><span class="badge badge-{{ manga.status.value }}">{{ manga.status.value }}</span></span>
+        </div>
+    </div>
+    <div class="manga-card-title">
+        {% if manga.needs_manual_match %}<span title="Match manuel requis">⚠️ </span>{% endif %}{{ manga.title_en }}
+    </div>
+</a>
+{% else %}
+<p>Aucun manga ne correspond à ces filtres.</p>
+{% endfor %}
+</div>
